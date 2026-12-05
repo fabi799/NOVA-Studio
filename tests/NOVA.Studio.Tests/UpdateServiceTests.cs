@@ -83,4 +83,21 @@ public sealed class UpdateServiceTests
             TestHelpers.CleanupRoot(root);
         }
     }
+
+    [TestMethod]
+    public async Task DefaultFeedPointsToPublicReleasesRepoAndRejectsUnsignedRelease()
+    {
+        Assert.IsTrue(UpdateService.DefaultReleasesApiUrl.Contains("fabi799/NOVA-Studio-Releases/releases"));
+
+        string root = TestHelpers.CreateIsolatedRoot("nova_upd2_");
+        try
+        {
+            UpdateReleaseInfo noChecksum = new("v5.0.5", new Version(5, 0, 5), false, "notes", "setup.exe", "https://example.invalid/setup.exe", null);
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => UpdateService.PrepareAndDownloadUpdateAsync(noChecksum, root));
+        }
+        finally
+        {
+            TestHelpers.CleanupRoot(root);
+        }
+    }
 }
