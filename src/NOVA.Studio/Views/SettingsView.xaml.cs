@@ -113,16 +113,7 @@ public partial class SettingsView : UserControl
 
     private void OnCreateBackupClick(object sender, RoutedEventArgs e)
     {
-        string backupDir = Path.Combine(Store.Root, "backups", "manual-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-        Directory.CreateDirectory(backupDir);
-        foreach (string f in new[] { "settings.json", "performance.json", "autosave.json" })
-        {
-            string src = Path.Combine(Store.Root, f);
-            if (File.Exists(src))
-            {
-                File.Copy(src, Path.Combine(backupDir, f), overwrite: true);
-            }
-        }
+        string backupDir = MigrationService.CreateBackup(Store.Root, "manual");
         SafeFiles.Notice("Copia de seguridad creada en " + Path.GetFileName(backupDir), TimeSpan.FromSeconds(5));
         host.Shell.RefreshNotice();
     }

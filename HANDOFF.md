@@ -12,8 +12,9 @@
   - **Fase 3:** Completada en `feature/simulation-engine` y fusionada en `develop` (`VirtualScreenPort`, `SimulatedSensorSource`, `SimulationController`).
   - **Fase 4:** Completada en `feature/design-system-shell` y fusionada en `develop`.
   - **Fase 5:** Completada en `feature/studio-views-editor` y fusionada en `develop`.
-  - **Fase 6:** Completada en `feature/performance-optimizations` y fusionada en `develop` (`GifFrames` `2,47×`, `Protocol.Rgb565` `2,02×`, `BandDiff` `-75,6 %` bytes USB verificado `0 px` diff en `VirtualScreenPort`, `ImageLruCache` 48 MiB, `PresentCapture` O(1), `EnvironmentPolicy` caché; `24/24` tests passing; ver [BENCHMARKS.md](BENCHMARKS.md)).
-  - **Siguiente paso inmediato:** Iniciar **Fase 7** (`git checkout -b feature/migrations-security develop`): `MigrationService` versionado con backups/restauración, fixture anonimizado para CI, verificación local de compatibilidad con perfil real (solo lectura) y auditoría de seguridad.
+  - **Fase 6:** Completada en `feature/performance-optimizations` y fusionada en `develop`.
+  - **Fase 7:** Completada en `feature/migrations-security` y fusionada en `develop` (`MigrationService` v1→v2 con backups reales y rollback, `Configuration.Normalize` v5, `MigrationAndSecurityTests`; `27/27` tests passing incluyendo SHA-256 de `PawnIO_setup.exe` y compatibilidad de solo lectura con el perfil real).
+  - **Siguiente paso inmediato:** Iniciar **Fase 8** (`git checkout -b feature/ci-installer-updates develop`): `UpdateService` (GitHub Releases + SHA-256 sin tokens embebidos), optimización self-contained v5.0.0, instalador portable `installer/NOVA.Studio.iss` y GitHub Actions (`ci.yml` + `release.yml`).
 
 ## Comprobaciones ejecutadas en la última sesión
 
