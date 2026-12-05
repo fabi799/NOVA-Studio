@@ -4,6 +4,12 @@ Todos los cambios relevantes de este proyecto se documentan aquí siguiendo form
 
 ## [5.0.0-dev] — En desarrollo (rama `develop`)
 
+### Fase 4 — Sistema de diseño NOVA 5.0 y Shell modular (`feature/design-system-shell`)
+- Creado sistema de diseño reutilizable en WPF XAML (`Themes/TokensDark.xaml`, `TokensLight.xaml`, `Controls.xaml`, `Icons.xaml`, `ThemeManager.cs`) con cambio dinámico Oscuro/Claro sin reconstruir la ventana.
+- Creada base MVVM ligera (`ObservableObject`, `RelayCommand`, `NavSection`, `ShellViewModel`).
+- Sustituida la `MainWindow.cs` monolítica (2.816 líneas) por `MainWindow.xaml` + code-behind delgado conectado a `AppRuntime`, `SimulationController` y `TrayController`, con barra lateral colapsable de 7 secciones, cabecera contextual y barra de estado con avisos expirables y descartables.
+- Verificado con `0 errores, 0 advertencias` y `20/20` pruebas MSTest aprobadas.
+
 ### Fase 3 — Motor de simulación y verificación de protocolo (`feature/simulation-engine`)
 - Implementado `VirtualScreenPort : IScreenPort` capaz de decodificar comandos reales Turing Smart Screen (`108`, `109`, `110`, `121`, `197`), reconstruir el framebuffer RGB565 completo o diferencial, registrar paquetes USB y simular desconexiones, latencia y errores de escritura.
 - Implementado `SimulatedSensorSource` con 4 escenarios reproducibles (`Reposo`, `Gaming`, `Estrés`, `Animación`) integrados en `Sensors.ApplySimulatedReadings`.
