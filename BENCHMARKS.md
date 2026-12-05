@@ -61,4 +61,11 @@ Medido el **2026-12-05** en el **mismo portátil de referencia** (`Windows NT 10
 | Tráfico USB Escenario B (caja `60×30`) | 3.606 B | **3.606 B** | 0 % (óptimo) | Elige rectángulo único automáticamente cuando es menor |
 | Tráfico USB Escenario A (reposo) | 0 B | **0 B** | 0 B | Sin escrituras USB innecesarias |
 
-> **Nota de transparencia:** `Library Sync Full-Size Load` en el banco sigue midiendo el bucle síncrono completo (`104,125 ms`) para paridad directa; en la UI real de `LibraryView` las miniaturas se cargan asíncronamente fuera del hilo UI con `ThumbnailService` (`DecodePixelWidth = 120`) y virtualización `Recycling`. El tamaño self-contained optimizado de v5.0 se medirá y añadirá en la **Fase 8**.
+> **Nota de transparencia:** `Library Sync Full-Size Load` en el banco sigue midiendo el bucle síncrono completo (`104,125 ms`) para paridad directa; en la UI real de `LibraryView` las miniaturas se cargan asíncronamente fuera del hilo UI con `ThumbnailService` (`DecodePixelWidth = 120`) y virtualización `Recycling`.
+
+### Tamaño de despliegue self-contained medido (v4.0.0 vs v5.0.0)
+
+| Despliegue (`win-x64` self-contained) | Archivos | Tamaño descomprimido | Reducción |
+| --- | ---: | ---: | ---: |
+| NOVA Studio 4.0.0 (`NOVA Studio\`, sin `data\`) | 510 | 190,00 MiB (199.232.999 B) | Base |
+| NOVA Studio 5.0.0 (`publish\win-x64`, `SatelliteResourceLanguages=es` + recorte seguro) | **285** | **161,14 MiB** (168.966.815 B) | **−44,1 % archivos / −15,2 % (−28,86 MiB)** |
