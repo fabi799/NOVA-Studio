@@ -27,6 +27,7 @@ public sealed class AppRuntime : IAsyncDisposable, IDisposable
 
     public AppRuntime(Func<string, IScreenPort>? portFactory = null, Func<string?>? portDetector = null, bool startSensors = true)
     {
+        MigrationService.MigrateIfNeeded(Store.Root);
         Preferences = Configuration.Preferences();
         if (RuntimeState.Testing)
         {

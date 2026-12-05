@@ -4,6 +4,11 @@ Todos los cambios relevantes de este proyecto se documentan aquí siguiendo form
 
 ## [5.0.0-dev] — En desarrollo (rama `develop`)
 
+### Fase 7 — Migraciones versionadas, compatibilidad y auditoría de seguridad (`feature/migrations-security`)
+- Implementado `MigrationService` (`schema.json` v1 → v2) con copia de seguridad real previa en `backups/`, migración sin pérdidas de perfiles v4 (`Ahorro de recursos` → `Eficiencia`, `Máxima fluidez` → `Fluidez`) y restauración segura (`RestoreBackup`).
+- Ampliada `Configuration.Normalize` para aceptar perfiles v5 (`Eficiencia`/`Fluidez`) junto con nombres v4 heredados.
+- Añadida batería `MigrationAndSecurityTests` verificando: migración+rollback, paquete `.nova` anonimizado de 31 capas, bloqueo Zip Slip, integridad SHA-256 real de `PawnIO_setup.exe` frente a `verification.json` y prueba local de solo lectura sobre el perfil real sin alterar archivos originales (`27/27` pruebas MSTest aprobadas).
+
 ### Fase 6 — Optimización extrema de rendimiento (`feature/performance-optimizations`)
 - Reescrito `GifFrames.Decode` con `Bitmap.LockBits` → `BitmapSource.Create` reutilizando una única superficie `Format32bppPArgb` (decodificación 50 frames `320×480` medida: `191,85 ms → 77,79 ms`, **2,47× más rápido**).
 - Implementada caché LRU O(1) `ImageLruCache` con límite real de `48 MiB` y telemetría de hits/misses en `Renderer` (reducción de asignaciones `-49 %` y GC Gen2 `33 → 15` en el test de 12 imágenes) + carga asíncrona opcional de GIFs.
