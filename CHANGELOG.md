@@ -2,6 +2,11 @@
 
 Todos los cambios relevantes de este proyecto se documentan aquí siguiendo formato cronológico inverso.
 
+## [5.0.0-rc.3] — 2026-12-05 (rama `develop`)
+
+### Corrección del instalador Inno Setup (`Error 740`)
+- Añadido flag `runascurrentuser` en la sección `[Run]` de `installer/NOVA.Studio.iss` para que al marcar «Ejecutar NOVA Studio» al finalizar el asistente no falle con `CreateProcess falló; código 740 (La operación solicitada requiere elevación)` frente al manifiesto `requireAdministrator` de `NOVA.Studio.exe`.
+
 ## [5.0.0-rc.2] — 2026-12-05 (rama `develop`)
 
 ### Optimización extrema, pruebas de estrés/fugas e instalador automatizado (`perf/v5-extreme-optimization`)
