@@ -1,4 +1,8 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.IO;
+using System.Resources;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Nova;
@@ -35,6 +39,46 @@ public sealed class AppRuntimeTests
         finally
         {
             TestHelpers.CleanupRoot(root);
+        }
+    }
+
+    [TestMethod]
+    public void EmbeddedWpfThemeAndViewResourcesExist()
+    {
+        using Stream? stream = typeof(ThemeManager).Assembly.GetManifestResourceStream("NOVA.Studio.g.resources");
+        Assert.IsNotNull(stream, "NOVA.Studio.g.resources manifest stream is missing.");
+
+        HashSet<string> keys = new(StringComparer.OrdinalIgnoreCase);
+        using (ResourceReader reader = new(stream))
+        {
+            foreach (DictionaryEntry entry in reader)
+            {
+                if (entry.Key is string k)
+                {
+                    keys.Add(k);
+                }
+            }
+        }
+
+        string[] required =
+        {
+            "themes/tokensdark.baml",
+            "themes/tokenslight.baml",
+            "themes/icons.baml",
+            "themes/controls.baml",
+            "mainwindow.baml",
+            "views/homeview.baml",
+            "views/editorview.baml",
+            "views/libraryview.baml",
+            "views/sensorsview.baml",
+            "views/deviceview.baml",
+            "views/settingsview.baml",
+            "views/diagnosticsview.baml"
+        };
+
+        foreach (string res in required)
+        {
+            Assert.IsTrue(keys.Contains(res), $"Missing required embedded WPF BAML resource: {res}");
         }
     }
 }

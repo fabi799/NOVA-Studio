@@ -5,8 +5,8 @@
 - **Repositorio remoto (código privado):** `https://github.com/fabi799/NOVA-Studio`
 - **Repositorio de binarios públicos (actualizaciones sin token):** `https://github.com/fabi799/NOVA-Studio-Releases`
 - **Rama actual:** `develop`
-- **Etiquetas publicadas:** `v4.0.0-baseline` (en `main`), `v5.0.0-rc.1`, `v5.0.0-pre-opt`, `v5.0.0-rc.2`, `v5.0.0-rc.3` (en `develop`)
-- **Pruebas verificadas:** `37/37` MSTest passing (`0 errores, 0 advertencias`, incluyendo suite `StressAndEnduranceTests`)
+- **Etiquetas publicadas:** `v4.0.0-baseline` (en `main`), `v5.0.0-rc.1`, `v5.0.0-pre-opt`, `v5.0.0-rc.2`, `v5.0.0-rc.3`, `v5.0.0-rc.4` (en `develop`)
+- **Pruebas verificadas:** `38/38` MSTest passing (`0 errores, 0 advertencias`, incluyendo suite `StressAndEnduranceTests` y verificación de recursos BAML `EmbeddedWpfThemeAndViewResourcesExist`)
 - **Estado de fases:**
   - **Fases 0–10 + Optimización Extrema (`v5.0.0-rc.2`):** Completadas, medidas con `--profile-probe` y `NOVA.Studio.Benchmarks`, empaquetadas (`NOVA-Studio-Setup.exe` 54,74 MiB + portable ZIP 67,10 MiB + `SHA256SUMS.txt`) y publicadas en `fabi799/NOVA-Studio-Releases`.
   - **Siguiente paso en el PC de sobremesa (con pantalla física):**

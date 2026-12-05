@@ -2,6 +2,12 @@
 
 Todos los cambios relevantes de este proyecto se documentan aquí siguiendo formato cronológico inverso.
 
+## [5.0.0-rc.4] — 2026-12-05 (rama `develop`)
+
+### Corrección crítica de recursos de tema en GitHub Actions (`Themes/TokensDark.xaml` y `TokensLight.xaml`)
+- Corregida regla `.gitignore` (`*token*`) que excluía silenciosamente `src/NOVA.Studio/Themes/TokensDark.xaml` y `src/NOVA.Studio/Themes/TokensLight.xaml` del repositorio, provocando `System.IO.IOException: No se encuentra el recurso 'themes/tokensdark.xaml'` al ejecutar el instalador compilado en GitHub Actions.
+- Añadida prueba de regresión `EmbeddedWpfThemeAndViewResourcesExist` en `AppRuntimeTests` (`38/38` pruebas MSTest aprobadas) que verifica en CI que los 12 recursos BAML de temas y vistas están incrustados en `NOVA.Studio.g.resources`.
+
 ## [5.0.0-rc.3] — 2026-12-05 (rama `develop`)
 
 ### Corrección del instalador Inno Setup (`Error 740`)
