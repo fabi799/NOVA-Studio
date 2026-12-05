@@ -63,9 +63,34 @@ Medido el **2026-12-05** en el **mismo portátil de referencia** (`Windows NT 10
 
 > **Nota de transparencia:** `Library Sync Full-Size Load` en el banco sigue midiendo el bucle síncrono completo (`104,125 ms`) para paridad directa; en la UI real de `LibraryView` las miniaturas se cargan asíncronamente fuera del hilo UI con `ThumbnailService` (`DecodePixelWidth = 120`) y virtualización `Recycling`.
 
-### Tamaño de despliegue self-contained medido (v4.0.0 vs v5.0.0)
+### Tamaño de despliegue self-contained medido (v4.0.0 vs v5.0.0-rc.2)
 
-| Despliegue (`win-x64` self-contained) | Archivos | Tamaño descomprimido | Reducción |
-| --- | ---: | ---: | ---: |
-| NOVA Studio 4.0.0 (`NOVA Studio\`, sin `data\`) | 510 | 190,00 MiB (199.232.999 B) | Base |
-| NOVA Studio 5.0.0 (`publish\win-x64`, `SatelliteResourceLanguages=es` + recorte seguro) | **285** | **161,14 MiB** (168.966.815 B) | **−44,1 % archivos / −15,2 % (−28,86 MiB)** |
+| Despliegue (`win-x64` self-contained) | Archivos | Tamaño descomprimido | Instalador / ZIP | Reducción |
+| --- | ---: | ---: | ---: | --- |
+| NOVA Studio 4.0.0 (`NOVA Studio\`, sin `data\`) | 510 | 190,00 MiB (199.232.999 B) | `Setup.exe`: 57,32 MiB | Base |
+| NOVA Studio 5.0.0-rc.2 (`publish\win-x64`, `SatelliteResourceLanguages=es` + recorte seguro) | **285** | **161,16 MiB** (168.990.879 B) | `NOVA-Studio-Setup.exe`: **54,74 MiB** · Portable ZIP: **67,10 MiB** | **−44,1 % archivos / −15,2 % disco / −4,5 % instalador** |
+
+---
+
+## Auditoría profunda en tiempo real: `v5.0.0-pre-opt` vs `v5.0.0-rc.2` (Optimización Extrema)
+
+Medido el **2026-12-05** en el **mismo portátil de referencia** mediante `NOVA.Studio.dll --profile-probe <json> --probe-project "Shinobi · Rojo y violeta.nova"` y `NOVA.Studio.Benchmarks.dll` (`Release x64`, perfil `Equilibrado`, sin pantalla USB física `[SIM]`):
+
+| # | Métrica | Antes (`v5.0.0-pre-opt`) | Después (`v5.0.0-rc.2`) | Mejora medida | Estado / Objetivo |
+| ---: | --- | ---: | ---: | ---: | --- |
+| 1 | **Tiempo de arranque** (`App.Main` → `MainWindow.Loaded`) | 820,1 ms | **624,1 ms** | **−23,9 % (−196 ms)** | `[TEST]` ✅ `< 2.000 ms` |
+| 2 | **CPU en reposo** (oculta en bandeja, 5 s) | 0,156 % | **0,000 %** (`< 0,01 %`) | **−100 %** | `[TEST]` ✅ `< 0,1 %` |
+| 3 | **CPU en segundo plano con sensores activos** (5 s, `[SIM]`) | 0,260 % | **0,104 %** | **−60,0 %** | `[SIM]` ✅ `< 0,5 %` |
+| 4 | **CPU con diseño complejo visible** (Editor *Shinobi*, 5 s, `[SIM]`) | 5,297 % | **1,558 %** | **−70,6 %** | `[SIM]` (UI WPF activa) |
+| 5 | **CPU con UI abierta en Inicio** (incl. apertura inicial LHM) | 5,798 % | **3,472 %** | **−40,1 %** | `[TEST]` |
+| 6 | **RAM privada en reposo** (oculta en bandeja) | 77,15 MiB | **60,48 MiB** | **−21,6 % (−16,67 MiB)** | `[TEST]` (~60 MiB objetivo WPF) |
+| 7 | **RAM privada en segundo plano con sensores** | 79,54 MiB | **62,37 MiB** | **−21,6 % (−17,17 MiB)** | `[SIM]` |
+| 8 | **RAM privada con interfaz abierta** (Inicio / Editor *Shinobi*) | 80,49 / 90,35 MiB | **64,41 / 82,29 MiB** | **−20,0 % / −8,9 %** | `[TEST]` ✅ `< 120 MiB` |
+| 9 | **Asignaciones en reposo** (oculta en bandeja) | 4,77 KiB/s | **0,00 KiB/s** | **−100 %** | `[TEST]` ✅ cero churn |
+| 10 | **Asignaciones en segundo plano con sensores** | 19,16 KiB/s | **9,50 KiB/s** | **−50,4 %** | `[SIM]` |
+| 11 | **Asignaciones y GC con diseño complejo visible** | 314,63 KiB/s (`GC 1/1/0`) | **116,73 KiB/s** (`GC 0/0/0`) | **−62,9 % · 0 GC** | `[SIM]` ✅ |
+| 12 | **Escrituras en disco en reposo** (`GetProcessIoCounters`) | 0 B (0 ops) | **0 B (0 ops)** | **0 B/s** | `[TEST]` ✅ |
+| 13 | **Render *Shinobi* (`reuse=true`, 200 frames)** | 7,537 ms · 76,94 KiB/op · GC `2/0/0` | **7,400 ms · 59,05 KiB/op · GC `1/0/0`** | **−23,3 % alloc · −50 % GC** | `[TEST]` ✅ |
+| 14 | **Tamaño instalador (`NOVA-Studio-Setup.exe`)** | 57,32 MiB (v4.0.0) | **54,74 MiB** | **−4,5 % (−2,58 MiB)** | `[TEST]` (sin firma digital) |
+
+> **Validaciones pendientes en hardware real (`[HW PENDIENTE]`):** impacto en FPS de videojuegos reales (1 % low / 0,1 % low), temperatura/consumo con pantalla Turing Smart Screen conectada por USB físico y prueba prolongada >24 h en el PC de sobremesa (script reproducible en `scripts/run-endurance.ps1`).

@@ -61,7 +61,7 @@ public static class Configuration
 		{
 			o.Individual[key2] = Math.Clamp(o.Individual[key2], 250, 300000);
 		}
-		if (!new ReadOnlySpan<string>(new string[6] { "Equilibrado", "Eficiencia", "Fluidez", "Ahorro de recursos", "Máxima fluidez", "Personalizado" }).Contains(o.Profile))
+		if (!new ReadOnlySpan<string>(new string[8] { "Ultraeficiente", "Equilibrado", "Rendimiento visual", "Personalizado", "Eficiencia", "Fluidez", "Ahorro de recursos", "Máxima fluidez" }).Contains(o.Profile))
 		{
 			o.Profile = "Equilibrado";
 		}

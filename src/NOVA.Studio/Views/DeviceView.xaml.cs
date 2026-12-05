@@ -12,6 +12,7 @@ public partial class DeviceView : UserControl
 {
     private readonly MainWindow host;
     private bool loading;
+    private WriteableBitmap? virtualBitmap;
 
     public DeviceView(MainWindow host)
     {
@@ -70,9 +71,12 @@ public partial class DeviceView : UserControl
         PacketLogList.ItemsSource = entries;
 
         byte[] bgra = vp.ReconstructBgra32();
-        BitmapSource img = BitmapSource.Create(vp.Width, vp.Height, 96, 96, PixelFormats.Bgra32, null, bgra, vp.Width * 4);
-        img.Freeze();
-        VirtualScreenImage.Source = img;
+        if (virtualBitmap == null || virtualBitmap.PixelWidth != vp.Width || virtualBitmap.PixelHeight != vp.Height)
+        {
+            virtualBitmap = new WriteableBitmap(vp.Width, vp.Height, 96, 96, PixelFormats.Bgra32, null);
+            VirtualScreenImage.Source = virtualBitmap;
+        }
+        virtualBitmap.WritePixels(new Int32Rect(0, 0, vp.Width, vp.Height), bgra, vp.Width * 4, 0);
     }
 
     private void OnPortChanged(object sender, SelectionChangedEventArgs e)

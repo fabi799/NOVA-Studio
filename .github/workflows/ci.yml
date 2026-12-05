@@ -2,9 +2,13 @@ name: NOVA Studio CI
 
 on:
   push:
-    branches: [ main, develop, 'feature/*', 'fix/*', 'refactor/*' ]
+    branches: [ main, develop, 'feature/*', 'fix/*', 'refactor/*', 'perf/*' ]
   pull_request:
     branches: [ main, develop ]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-test-package:

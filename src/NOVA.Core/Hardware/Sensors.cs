@@ -59,6 +59,16 @@ public sealed class Sensors : IDisposable
 
 	private readonly HashSet<string> dueReset = new HashSet<string>();
 
+	private readonly HashSet<string> pollActive = new HashSet<string>();
+
+	private readonly List<string> pollDue = new List<string>(32);
+
+	private readonly HashSet<IHardware> pollFailedHw = new HashSet<IHardware>();
+
+	private readonly HashSet<IHardware> pollBatchHw = new HashSet<IHardware>();
+
+	private readonly List<string> expireScratch = new List<string>(32);
+
 	private HashSet<string> chartDemand = new HashSet<string>();
 
 	private HashSet<string> demand = new HashSet<string>();
@@ -144,31 +154,41 @@ public sealed class Sensors : IDisposable
 		}
 	}
 
-	public double? Visual(string id)
+	public (Reading? Reading, double? Visual) GetWithVisual(string id)
 	{
 		Expire();
 		lock (sync)
 		{
-			double? result = (values.TryGetValue(id, out Reading value) ? Fresh(value).Value : ((double?)null));
-			if (!result.HasValue || RuntimeState.Options.SmoothMs == 0)
+			if (!values.TryGetValue(id, out Reading? raw))
 			{
-				return result;
+				return (null, null);
+			}
+			Reading fresh = Fresh(raw);
+			double? val = fresh.Value;
+			if (!val.HasValue || RuntimeState.Options.SmoothMs == 0)
+			{
+				return (fresh, val);
 			}
 			long tickCount = Environment.TickCount64;
-			if (!smooth.TryGetValue(id, out (double, long) value2))
+			if (!smooth.TryGetValue(id, out (double value, long time) prev))
 			{
-				smooth[id] = (result.Value, tickCount);
-				return result;
+				smooth[id] = (val.Value, tickCount);
+				return (fresh, val);
 			}
-			if (tickCount - value2.Item2 < 16)
+			if (tickCount - prev.time < 16)
 			{
-				return value2.Item1;
+				return (fresh, prev.value);
 			}
-			double num = 1.0 - Math.Exp((double)(-(tickCount - value2.Item2)) / (double)Math.Max(1, RuntimeState.Options.SmoothMs));
-			double num2 = value2.Item1 + (result.Value - value2.Item1) * num;
-			smooth[id] = (num2, tickCount);
-			return num2;
+			double alpha = 1.0 - Math.Exp((double)(-(tickCount - prev.time)) / (double)Math.Max(1, RuntimeState.Options.SmoothMs));
+			double next = prev.value + (val.Value - prev.value) * alpha;
+			smooth[id] = (next, tickCount);
+			return (fresh, next);
 		}
+	}
+
+	public double? Visual(string id)
+	{
+		return GetWithVisual(id).Visual;
 	}
 
 	public bool HasPendingSmoothing(IEnumerable<string> ids, double epsilon = 0.05)
@@ -409,7 +429,7 @@ public sealed class Sensors : IDisposable
 			due.Clear();
 			reschedule = false;
 		}
-		HashSet<string> hashSet;
+		pollActive.Clear();
 		lock (sync)
 		{
 			foreach (string item in dueReset)
@@ -417,26 +437,60 @@ public sealed class Sensors : IDisposable
 				due.Remove(item);
 			}
 			dueReset.Clear();
-			hashSet = (all ? values.Keys.ToHashSet() : new HashSet<string>(demand));
+			if (all)
+			{
+				foreach (string k in values.Keys)
+				{
+					pollActive.Add(k);
+				}
+			}
+			else
+			{
+				foreach (string k in demand)
+				{
+					pollActive.Add(k);
+				}
+			}
 		}
 		if (RuntimeState.Suspended)
 		{
-			hashSet.Clear();
+			pollActive.Clear();
 		}
-		string[] array = hashSet.Where((string id) => !due.TryGetValue(id, out var value8) || value8 <= now).ToArray();
-		RuntimeState.Metrics.ActiveSensors = hashSet.Count;
-		Stopwatch stopwatch = Stopwatch.StartNew();
-		HashSet<IHardware> hashSet2 = new HashSet<IHardware>();
-		HashSet<IHardware> hashSet3 = new HashSet<IHardware>();
-		string[] array2 = array;
-		foreach (string key in array2)
+		pollDue.Clear();
+		bool wantSystem = false;
+		bool wantDisk = false;
+		bool wantPresent = false;
+		foreach (string id in pollActive)
 		{
-			if (bindings.TryGetValue(key, out (IHardware, ISensor) value))
+			if (!wantPresent && id.StartsWith("present.", StringComparison.Ordinal))
 			{
-				hashSet3.Add(value.Item1);
+				wantPresent = true;
+			}
+			if (!due.TryGetValue(id, out long nextTick) || nextTick <= now)
+			{
+				pollDue.Add(id);
+				if (!wantSystem && id.StartsWith("system.", StringComparison.Ordinal))
+				{
+					wantSystem = true;
+				}
+				else if (!wantDisk && id.StartsWith("disk.", StringComparison.Ordinal))
+				{
+					wantDisk = true;
+				}
 			}
 		}
-		foreach (IHardware item2 in hashSet3)
+		RuntimeState.Metrics.ActiveSensors = pollActive.Count;
+		long swStart = Stopwatch.GetTimestamp();
+		pollFailedHw.Clear();
+		pollBatchHw.Clear();
+		for (int i = 0; i < pollDue.Count; i++)
+		{
+			if (bindings.TryGetValue(pollDue[i], out (IHardware, ISensor) value))
+			{
+				pollBatchHw.Add(value.Item1);
+			}
+		}
+		foreach (IHardware item2 in pollBatchHw)
 		{
 			try
 			{
@@ -445,22 +499,23 @@ public sealed class Sensors : IDisposable
 			}
 			catch (Exception e)
 			{
-				hashSet2.Add(item2);
+				pollFailedHw.Add(item2);
 				Store.Log(e);
 			}
 		}
-		lock (sync)
+		bool systemChanged = false;
+		if (wantSystem)
 		{
-			if (array.Any((string id) => id.StartsWith("system.")))
+			lock (sync)
 			{
-				SystemRead();
+				systemChanged = SystemRead();
 			}
 		}
-		if (array.Any((string id) => id.StartsWith("disk.")))
+		if (wantDisk)
 		{
 			DiskRead();
 		}
-		bool flag = RuntimeState.Options.CaptureFps && hashSet.Any((string i) => i.StartsWith("present."));
+		bool flag = RuntimeState.Options.CaptureFps && wantPresent;
 		if (flag)
 		{
 			presents.Target(RuntimeState.ForegroundPid);
@@ -472,93 +527,70 @@ public sealed class Sensors : IDisposable
 		}
 		fpsRunning = flag;
 		RuntimeState.Metrics.FpsState = presents.Status;
+		bool presentReadDone = false;
+		(double? Fps, double? Ms) presentSample = default;
 		lock (sync)
 		{
-			array2 = array;
-			foreach (string text in array2)
+			for (int i = 0; i < pollDue.Count; i++)
 			{
-				if (!values.TryGetValue(text, out Reading value2))
+				string text = pollDue[i];
+				if (!values.TryGetValue(text, out Reading? prev))
 				{
 					continue;
 				}
-				double? num2;
-				if (bindings.TryGetValue(text, out (IHardware, ISensor) value3))
+				double? newVal = prev.Value;
+				if (bindings.TryGetValue(text, out (IHardware hw, ISensor sensor) binding))
 				{
-					if (!hashSet2.Contains(value3.Item1))
+					newVal = null;
+					if (!pollFailedHw.Contains(binding.hw))
 					{
-						float? value4 = value3.Item2.Value;
-						if (value4.HasValue)
+						float? rawFloat = binding.sensor.Value;
+						if (rawFloat.HasValue && float.IsFinite(rawFloat.GetValueOrDefault()))
 						{
-							float valueOrDefault = value4.GetValueOrDefault();
-							if (float.IsFinite(valueOrDefault))
-							{
-								num2 = valueOrDefault;
-								goto IL_0348;
-							}
+							newVal = rawFloat.GetValueOrDefault();
 						}
 					}
-					num2 = null;
-					goto IL_0348;
-				}
-				if (text.StartsWith("present."))
-				{
-					(double?, double?) tuple = presents.Read();
-					double? value5 = (text == "present.fps") ? tuple.Item1 : tuple.Item2;
-					value2 = value2 with
+					if (!elevated && binding.hw.HardwareType == HardwareType.Cpu && newVal == 0.0)
 					{
-						Value = value5
-					};
-				}
-				goto IL_042c;
-				IL_0348:
-				double? num3 = num2;
-				bool flag2 = !elevated && value3.Item1.HardwareType == HardwareType.Cpu;
-				if (flag2)
-				{
-					bool flag3;
-					switch (value3.Item2.SensorType)
-					{
-					case SensorType.Voltage:
-					case SensorType.Power:
-					case SensorType.Temperature:
-						flag3 = true;
-						break;
-					default:
-						flag3 = false;
-						break;
+						SensorType st = binding.sensor.SensorType;
+						if (st == SensorType.Voltage || st == SensorType.Power || st == SensorType.Temperature)
+						{
+							newVal = null;
+						}
 					}
-					flag2 = flag3;
 				}
-				if (flag2 && num3 == 0.0)
+				else if (text.StartsWith("present.", StringComparison.Ordinal))
 				{
-					num3 = null;
+					if (!presentReadDone)
+					{
+						presentSample = presents.Read();
+						presentReadDone = true;
+					}
+					newVal = text == "present.fps" ? presentSample.Fps : presentSample.Ms;
 				}
-				value2 = value2 with
+
+				string newState = newVal.HasValue ? "Disponible" : "N/D";
+				Reading updated = prev with
 				{
-					Value = num3
-				};
-				goto IL_042c;
-				IL_042c:
-				value2 = value2 with
-				{
+					Value = newVal,
 					SampledTick = now,
-					State = (value2.Value.HasValue ? "Disponible" : "N/D")
+					State = newState
 				};
-				bool num4 = values[text].Value != value2.Value || values[text].State != value2.State;
-				values[text] = value2;
+				bool changed = prev.Value != updated.Value || prev.State != updated.State;
+				values[text] = updated;
 				RuntimeState.Metrics.SensorPublications++;
-				if (num4 || chartDemand.Contains(text) || text.StartsWith("system."))
+				if (changed || chartDemand.Contains(text) || (systemChanged && text.StartsWith("system.", StringComparison.Ordinal)))
 				{
 					Interlocked.Increment(ref revision);
 				}
-				if (value2.Value.HasValue)
+				if (updated.Value.HasValue)
 				{
 					failures[text] = 0;
-					if (!history.TryGetValue(text, out Queue<double> value6))
+					if (!history.TryGetValue(text, out Queue<double>? value6))
 					{
 						value6 = (history[text] = new Queue<double>());
 					}
-					value6.Enqueue(value2.Value.Value);
+					value6.Enqueue(updated.Value.Value);
 					while (value6.Count > 120)
 					{
 						value6.Dequeue();
@@ -567,39 +599,42 @@ public sealed class Sensors : IDisposable
 				else
 				{
 					smooth.Remove(text);
-					if (history.TryGetValue(text, out Queue<double> value7))
+					if (history.TryGetValue(text, out Queue<double>? value7))
 					{
 						value7.Clear();
 					}
 					failures[text] = failures.GetValueOrDefault(text) + 1;
 				}
-				int num5 = RuntimeState.SensorInterval(text, RuntimeState.Category(value2));
-				if (!text.StartsWith("present.") && failures.GetValueOrDefault(text) > 4)
+				int nextInterval = RuntimeState.SensorInterval(text, RuntimeState.Category(updated));
+				if (!text.StartsWith("present.", StringComparison.Ordinal) && failures.GetValueOrDefault(text) > 4)
 				{
-					num5 = Math.Max(num5, 30000);
+					nextInterval = Math.Max(nextInterval, 30000);
 				}
-				due[text] = now + num5;
+				due[text] = now + nextInterval;
 			}
-			RuntimeState.Metrics.ActiveHardware = hashSet3.Count;
-			if (hashSet.Contains("cpu.temp"))
+			RuntimeState.Metrics.ActiveHardware = pollBatchHw.Count;
+			if (pollActive.Contains("cpu.temp"))
 			{
-				Reading? valueOrDefault2 = values.GetValueOrDefault("cpu.temp");
-				ref string status = ref Status;
-				string text2;
-				if ((object)valueOrDefault2 != null && valueOrDefault2.Value.HasValue)
-				{
-					text2 = "Sensores listos · actualización por demanda";
-				}
-				else
-				{
-					text2 = (elevated ? "Temperatura CPU sin lectura en el proveedor" : "CPU sin lectura: abre NOVA con acceso elevado");
-				}
-				status = text2;
+				Reading? cpuTemp = values.GetValueOrDefault("cpu.temp");
+				Status = (cpuTemp != null && cpuTemp.Value.HasValue)
+					? "Sensores listos · actualización por demanda"
+					: (elevated ? "Temperatura CPU sin lectura en el proveedor" : "CPU sin lectura: abre NOVA con acceso elevado");
 			}
-			RuntimeState.Metrics.SensorMs = stopwatch.Elapsed.TotalMilliseconds;
+			RuntimeState.Metrics.SensorMs = Stopwatch.GetElapsedTime(swStart).TotalMilliseconds;
 			RuntimeState.Metrics.SensorState = Status;
-			return (int)Math.Clamp((from id in hashSet.Where(values.ContainsKey)
-				select due.GetValueOrDefault(id, now + 1000)).DefaultIfEmpty(now + 60000).Min() - now, 100L, 60000L);
+			long minDue = now + 60000;
+			foreach (string id in pollActive)
+			{
+				if (values.ContainsKey(id))
+				{
+					long d = due.GetValueOrDefault(id, now + 1000);
+					if (d < minDue)
+					{
+						minDue = d;
+					}
+				}
+			}
+			return (int)Math.Clamp(minDue - now, 100L, 60000L);
 		}
 	}
 
@@ -614,17 +649,38 @@ public sealed class Sensors : IDisposable
 
 	private void Expire()
 	{
+		long now = Environment.TickCount64;
+		if (now < Volatile.Read(ref nextExpiry))
+		{
+			return;
+		}
 		lock (sync)
 		{
-			if (Environment.TickCount64 < nextExpiry)
+			now = Environment.TickCount64;
+			if (now < nextExpiry)
 			{
 				return;
 			}
-			nextExpiry = Environment.TickCount64 + 1000;
-			string[] array = (all ? values.Keys.ToArray() : demand.ToArray());
-			foreach (string text in array)
+			nextExpiry = now + 1000;
+			expireScratch.Clear();
+			if (all)
 			{
-				if (values.TryGetValue(text, out Reading value) && value.Value.HasValue && IsStale(value, Environment.TickCount64, RuntimeState.SensorInterval(text, RuntimeState.Category(value))))
+				foreach (string k in values.Keys)
+				{
+					expireScratch.Add(k);
+				}
+			}
+			else
+			{
+				foreach (string k in demand)
+				{
+					expireScratch.Add(k);
+				}
+			}
+			for (int i = 0; i < expireScratch.Count; i++)
+			{
+				string text = expireScratch[i];
+				if (values.TryGetValue(text, out Reading? value) && value.Value.HasValue && IsStale(value, now, RuntimeState.SensorInterval(text, RuntimeState.Category(value))))
 				{
 					values[text] = value with
 					{
@@ -638,18 +694,35 @@ public sealed class Sensors : IDisposable
 		}
 	}
 
-	private void SystemRead()
+	private bool SystemRead()
 	{
+		bool changed = false;
 		Mem s = new Mem
 		{
 			Length = (uint)Marshal.SizeOf<Mem>()
 		};
 		if (GlobalMemoryStatusEx(ref s))
 		{
-			values["system.ram.used"] = new Reading("system.ram.used", "RAM física usada", "Windows", "Data", "GB", (double)(s.Total - s.Available) / 1073741824.0);
-			values["system.ram.load"] = new Reading("system.ram.load", "RAM física usada", "Windows", "Load", "%", s.Load);
+			double ramGb = Math.Round((double)(s.Total - s.Available) / 1073741824.0, 2);
+			double ramLoad = s.Load;
+			if (!values.TryGetValue("system.ram.used", out Reading? prevRam) || prevRam.Value != ramGb)
+			{
+				values["system.ram.used"] = new Reading("system.ram.used", "RAM física usada", "Windows", "Data", "GB", ramGb);
+				changed = true;
+			}
+			if (!values.TryGetValue("system.ram.load", out Reading? prevLoad) || prevLoad.Value != ramLoad)
+			{
+				values["system.ram.load"] = new Reading("system.ram.load", "RAM física usada", "Windows", "Load", "%", ramLoad);
+				changed = true;
+			}
 		}
-		values["system.uptime"] = new Reading("system.uptime", "Tiempo de actividad", "Windows", "TimeSpan", "h", (double)Environment.TickCount64 / 3600000.0);
+		double uptimeH = Math.Round((double)Environment.TickCount64 / 3600000.0, 2);
+		if (!values.TryGetValue("system.uptime", out Reading? prevUp) || prevUp.Value != uptimeH)
+		{
+			values["system.uptime"] = new Reading("system.uptime", "Tiempo de actividad", "Windows", "TimeSpan", "h", uptimeH);
+			changed = true;
+		}
+		return changed;
 	}
 
 	private void DiskRead()

@@ -63,6 +63,7 @@ public partial class LibraryView : UserControl
         this.host = host;
         InitializeComponent();
         LibraryList.ItemsSource = displayed;
+        Unloaded += (_, _) => loadCts?.Cancel();
         LoadFavorites();
         RefreshLibrary();
     }

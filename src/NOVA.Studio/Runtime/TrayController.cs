@@ -112,7 +112,7 @@ public sealed class TrayController : IDisposable
         trayMenu.Items.Add(designs);
 
         var profiles = new ToolStripMenuItem("Perfil");
-        foreach (string profile in new[] { "Eficiencia", "Equilibrado", "Fluidez", "Personalizado" })
+        foreach (string profile in PerformanceOptions.OfficialProfiles)
         {
             string p = profile;
             profiles.DropDownItems.Add(p, null, (_, _) =>
