@@ -2,6 +2,23 @@
 
 Todos los cambios relevantes de este proyecto se documentan aquí siguiendo formato cronológico inverso.
 
+## [5.0.0-rc.2] — 2026-12-05 (rama `develop`)
+
+### Optimización extrema, pruebas de estrés/fugas e instalador automatizado (`perf/v5-extreme-optimization`)
+- **Arranque y RAM (`MainWindow`):** carga diferida (lazy) de las 7 vistas, temporizador adaptativo (`2.000 ms` oculta en reposo / `1.000 ms` segundo plano / `250–500 ms` visible / dinámico en animación), `ConfigureDemand` sin asignaciones, liberación de contadores de diagnóstico al ocultar la ventana y aplicación real de transiciones de Modo Gaming (`EnvironmentPolicy.Priority`, `RefreshIntervals`) y `LockAction`/`IdleAction`.
+- **Motor de renderizado (`Renderer.cs`):** geometrías de recorte `RectangleGeometry` congeladas y cacheadas, caché estática de `Typeface`, clave de texto por valor (`TextCacheKey`), bucle indexado sin LINQ sobre capas y reglas, omisión de `PushOpacity`/`RotateTransform` identidad, `StreamGeometry` congelado y lápices cacheados en `Gauge`/`Chart`/`Analog`, y reutilización de `DrawingVisual`.
+- **Sensores (`Sensors.cs`):** método unificado `GetWithVisual`, colecciones scratch reutilizables sin asignaciones por ciclo en `Poll()`/`Expire()`, lectura única de `PresentCapture.Read()` por ciclo, fast-path sin bloqueo en `Expire()` y actualización de `SystemRead()` solo ante cambios reales.
+- **4 perfiles oficiales:** `Ultraeficiente`, `Equilibrado` (predeterminado), `Rendimiento visual` y `Personalizado` con aplicación de presets (`ApplyPreset`) y compatibilidad retroactiva completa con `Eficiencia`, `Fluidez`, `Ahorro de recursos` y `Máxima fluidez`.
+- **Vistas UI:** reutilización de `WriteableBitmap` en `DeviceView` y cancelación de miniaturas en `LibraryView.Unloaded`.
+- **Mediciones reales Antes → Después (`--profile-probe` + `NOVA.Studio.Benchmarks`, [BENCHMARKS.md](BENCHMARKS.md)):**
+  - Arranque: `820,1 ms → 624,1 ms` (**−23,9 %**).
+  - CPU oculta en reposo: `0,156 % → 0,000 %` (**−100 %**, `0 B` escrituras disco, `0,00 KiB/s` alloc).
+  - CPU en segundo plano con sensores (`[SIM]`): `0,260 % → 0,104 %` (**−60,0 %**).
+  - CPU diseño complejo visible (*Shinobi*): `5,297 % → 1,558 %` (**−70,6 %**, alloc `−62,9 %`, `0 GC`).
+  - RAM privada en reposo / inicio: `77,15 → 60,48 MiB` (**−21,6 %**) / `80,49 → 64,41 MiB` (**−20,0 %**).
+- **Batería de estrés, fugas y recuperación (`StressAndEnduranceTests` + `scripts/run-endurance.ps1`):** `37/37` pruebas MSTest aprobadas (`0 errores, 0 advertencias`), cubriendo 50× ciclos `.nova`, 40× refresco/cancelación de miniaturas, cambio continuo de 4 perfiles+Gaming, 150 capas complejas, GIF prolongado bajo presupuesto LRU 48 MiB, estrés USB desconexión/fallo/suspensión con `0 px` diff y recuperación ante JSON corrupto.
+- **Empaquetado y CI/CD:** corregido `.github/workflows/release.yml` (error de expresión `secrets.*` en `if:`), añadida `concurrency` en `ci.yml`, compilado localmente `NOVA-Studio-Setup.exe` (`54,74 MiB`, sin firma digital) + portable ZIP (`67,10 MiB`) + `SHA256SUMS.txt` y publicado en `fabi799/NOVA-Studio-Releases`.
+
 ## [5.0.0-rc.1] — 2026-12-05 (rama `develop`)
 
 ### Actualizaciones públicas (Opción 2) y controles completos de privilegios (`feature/public-releases-updater`)

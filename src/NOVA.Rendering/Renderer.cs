@@ -14,25 +14,66 @@ public sealed class Renderer
 {
 	private sealed record Frames(BitmapSource[] Images, int[] Delays, int Total);
 
+	private readonly record struct TextCacheKey(string Text, string Font, double FontSize, string Color, double Width, bool IsIcon);
+
+	private readonly DrawingVisual renderVisual = new();
+
 	private RenderTargetBitmap? reusable;
 
 	private readonly ImageLruCache<Frames> images = new(48L * 1024L * 1024L);
 
 	private readonly HashSet<string> pendingAsyncGifs = new(StringComparer.OrdinalIgnoreCase);
 
-	private readonly Dictionary<string, FormattedText> texts = new Dictionary<string, FormattedText>();
+	private readonly Dictionary<TextCacheKey, FormattedText> texts = new();
 
 	private readonly Dictionary<string, DrawingGroup> staticLayers = new Dictionary<string, DrawingGroup>();
 
 	private RenderTargetBitmap? background;
 
-	private string backgroundKey = "";
+	private string bgColor = "";
+	private string bgAsset = "";
+	private int bgWidth;
+	private int bgHeight;
 
 	private readonly Dictionary<string, long> failedImages = new Dictionary<string, long>();
 
 	private static readonly Dictionary<string, Brush> brushCache = new Dictionary<string, Brush>();
 
 	private static readonly Dictionary<(string Color, double Width), Pen> penCache = new();
+
+	private static readonly Dictionary<string, Typeface> typefaceCache = new(StringComparer.OrdinalIgnoreCase);
+
+	private static readonly Dictionary<(double W, double H), RectangleGeometry> clipCache = new();
+
+	private static Typeface GetTypeface(string fontFamily)
+	{
+		if (!typefaceCache.TryGetValue(fontFamily, out Typeface? tf))
+		{
+			tf = new Typeface(fontFamily);
+			if (typefaceCache.Count > 128)
+			{
+				typefaceCache.Clear();
+			}
+			typefaceCache[fontFamily] = tf;
+		}
+		return tf;
+	}
+
+	private static RectangleGeometry GetClipRect(double w, double h)
+	{
+		(double, double) key = (w, h);
+		if (!clipCache.TryGetValue(key, out RectangleGeometry? geo))
+		{
+			geo = new RectangleGeometry(new Rect(0.0, 0.0, w, h));
+			geo.Freeze();
+			if (clipCache.Count > 256)
+			{
+				clipCache.Clear();
+			}
+			clipCache[key] = geo;
+		}
+		return geo;
+	}
 
 	public bool AsyncGifLoading { get; set; }
 
@@ -301,7 +342,8 @@ public sealed class Renderer
 			double num = Math.Max(rect.Width / (double)bitmapSource.PixelWidth, rect.Height / (double)bitmapSource.PixelHeight);
 			double num2 = (double)bitmapSource.PixelWidth * num;
 			double num3 = (double)bitmapSource.PixelHeight * num;
-			dc.PushClip(new RectangleGeometry(rect));
+			RectangleGeometry clip = (rect.X == 0.0 && rect.Y == 0.0) ? GetClipRect(rect.Width, rect.Height) : new RectangleGeometry(rect);
+			dc.PushClip(clip);
 			dc.DrawImage(bitmapSource, new Rect(rect.X + (rect.Width - num2) / 2.0, rect.Y + (rect.Height - num3) / 2.0, num2, num3));
 			dc.Pop();
 		}
@@ -313,57 +355,61 @@ public sealed class Renderer
 		{
 			staticLayers.Clear();
 		}
-		DrawingVisual drawingVisual = new DrawingVisual();
+		DrawingVisual drawingVisual = reuse ? renderVisual : new DrawingVisual();
+		Rect canvasRect = new Rect(0.0, 0.0, p.Width, p.Height);
 		using (DrawingContext drawingContext = drawingVisual.RenderOpen())
 		{
-			string text = p.Background + "|" + p.BackgroundAsset + "|" + p.Width + "|" + p.Height;
 			if (!p.BackgroundAsset.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
 			{
-				if (background == null || backgroundKey != text)
+				if (background == null || bgWidth != p.Width || bgHeight != p.Height || bgColor != p.Background || bgAsset != p.BackgroundAsset)
 				{
 					DrawingVisual drawingVisual2 = new DrawingVisual();
 					using (DrawingContext drawingContext2 = drawingVisual2.RenderOpen())
 					{
-						drawingContext2.DrawRectangle(Brushes.Black, null, new Rect(0.0, 0.0, p.Width, p.Height));
-						drawingContext2.DrawRectangle(Brush(p.Background), null, new Rect(0.0, 0.0, p.Width, p.Height));
-						Picture(drawingContext2, p.BackgroundAsset, new Rect(0.0, 0.0, p.Width, p.Height));
+						drawingContext2.DrawRectangle(Brushes.Black, null, canvasRect);
+						drawingContext2.DrawRectangle(Brush(p.Background), null, canvasRect);
+						Picture(drawingContext2, p.BackgroundAsset, canvasRect);
 					}
 					background = new RenderTargetBitmap(p.Width, p.Height, 96.0, 96.0, PixelFormats.Pbgra32);
 					background.Render(drawingVisual2);
 					background.Freeze();
-					backgroundKey = text;
+					bgColor = p.Background;
+					bgAsset = p.BackgroundAsset;
+					bgWidth = p.Width;
+					bgHeight = p.Height;
 				}
-				drawingContext.DrawImage(background, new Rect(0.0, 0.0, p.Width, p.Height));
+				drawingContext.DrawImage(background, canvasRect);
 			}
 			else
 			{
-				drawingContext.DrawRectangle(Brushes.Black, null, new Rect(0.0, 0.0, p.Width, p.Height));
-				drawingContext.DrawRectangle(Brush(p.Background), null, new Rect(0.0, 0.0, p.Width, p.Height));
-				Picture(drawingContext, p.BackgroundAsset, new Rect(0.0, 0.0, p.Width, p.Height));
+				drawingContext.DrawRectangle(Brushes.Black, null, canvasRect);
+				drawingContext.DrawRectangle(Brush(p.Background), null, canvasRect);
+				Picture(drawingContext, p.BackgroundAsset, canvasRect);
 			}
-			drawingContext.PushClip(new RectangleGeometry(new Rect(0.0, 0.0, p.Width, p.Height)));
-			foreach (Layer item in p.Layers.Where((Layer l) => l.Visible))
+			drawingContext.PushClip(GetClipRect(p.Width, p.Height));
+			List<Layer> layers = p.Layers;
+			for (int i = 0; i < layers.Count; i++)
 			{
-				drawingContext.PushOpacity(item.Opacity);
-				drawingContext.PushTransform(new RotateTransform(item.Rotation, item.X + item.Width / 2.0, item.Y + item.Height / 2.0));
-				drawingContext.PushTransform(new TranslateTransform(item.X, item.Y));
-				bool flag;
-				switch (item.Kind)
+				Layer item = layers[i];
+				if (!item.Visible)
 				{
-				case "Text":
-				case "Icon":
-				case "Rectangle":
-				case "Ellipse":
-				case "Line":
-					flag = true;
-					break;
-				default:
-					flag = false;
-					break;
+					continue;
 				}
-				if (flag)
+				bool pushedOpacity = item.Opacity < 0.999;
+				if (pushedOpacity)
 				{
-					if (!staticLayers.TryGetValue(item.Id, out DrawingGroup value))
+					drawingContext.PushOpacity(item.Opacity);
+				}
+				bool pushedRotate = Math.Abs(item.Rotation) > 0.001;
+				if (pushedRotate)
+				{
+					drawingContext.PushTransform(new RotateTransform(item.Rotation, item.X + item.Width / 2.0, item.Y + item.Height / 2.0));
+				}
+				drawingContext.PushTransform(new TranslateTransform(item.X, item.Y));
+				bool isStatic = item.Kind is "Text" or "Icon" or "Rectangle" or "Ellipse" or "Line";
+				if (isStatic)
+				{
+					if (!staticLayers.TryGetValue(item.Id, out DrawingGroup? value))
 					{
 						value = new DrawingGroup();
 						using (DrawingContext dc = value.Open())
@@ -380,8 +426,14 @@ public sealed class Renderer
 					Draw(drawingContext, item, sensors);
 				}
 				drawingContext.Pop();
-				drawingContext.Pop();
-				drawingContext.Pop();
+				if (pushedRotate)
+				{
+					drawingContext.Pop();
+				}
+				if (pushedOpacity)
+				{
+					drawingContext.Pop();
+				}
 			}
 			drawingContext.Pop();
 		}
@@ -409,17 +461,24 @@ public sealed class Renderer
 	private void Draw(DrawingContext dc, Layer l, Sensors sensors)
 	{
 		Rect rect = new Rect(0.0, 0.0, l.Width, l.Height);
-		Reading reading = sensors.Get(l.Sensor);
-		double? v = sensors.Visual(l.Sensor);
+		Reading? reading = null;
+		double? v = null;
+		if (!string.IsNullOrEmpty(l.Sensor))
+		{
+			(reading, v) = sensors.GetWithVisual(l.Sensor);
+		}
 		string color = l.Color;
 		double? num = reading?.Value;
-		if (num.HasValue)
+		if (num.HasValue && l.Rules.Count > 0)
 		{
 			double valueOrDefault = num.GetValueOrDefault();
-			foreach (Rule item in l.Rules.OrderBy((Rule r) => r.Above))
+			double bestAbove = double.NegativeInfinity;
+			for (int i = 0; i < l.Rules.Count; i++)
 			{
-				if (valueOrDefault >= item.Above)
+				Rule item = l.Rules[i];
+				if (valueOrDefault >= item.Above && item.Above >= bestAbove)
 				{
+					bestAbove = item.Above;
 					color = item.Color;
 				}
 			}
@@ -452,14 +511,15 @@ public sealed class Renderer
 			dc.DrawRoundedRectangle(brush, null, new Rect(0.0, 0.0, l.Width * num2, l.Height), l.Radius, l.Radius);
 			if (!v.HasValue)
 			{
-				DrawText(dc, "N/D", l, brush);
+				DrawText(dc, "N/D", l, color, brush);
 			}
 			break;
 		case "Gauge":
 		{
 			double num3 = Math.Max(1.0, Math.Min(l.Width, l.Height) / 2.0 - l.Stroke);
 			Point center = new Point(l.Width / 2.0, l.Height / 2.0);
-			dc.DrawEllipse(null, new Pen(Brush(l.Fill), Math.Max(1.0, l.Stroke)), center, num3, num3);
+			double strokeW = Math.Max(1.0, l.Stroke);
+			dc.DrawEllipse(null, GetPen(l.Fill, strokeW), center, num3, num3);
 			if (num2 > 0.0)
 			{
 				double num4 = Math.Min(0.99999, num2) * Math.PI * 2.0;
@@ -469,15 +529,16 @@ public sealed class Renderer
 					streamGeometryContext.BeginFigure(new Point(center.X, center.Y - num3), isFilled: false, isClosed: false);
 					streamGeometryContext.ArcTo(new Point(center.X + Math.Sin(num4) * num3, center.Y - Math.Cos(num4) * num3), new Size(num3, num3), 0.0, num4 > Math.PI, SweepDirection.Clockwise, isStroked: true, isSmoothJoin: false);
 				}
-				dc.DrawGeometry(null, new Pen(brush, Math.Max(1.0, l.Stroke)), streamGeometry);
+				streamGeometry.Freeze();
+				dc.DrawGeometry(null, GetPen(color, strokeW), streamGeometry);
 			}
-			DrawText(dc, Number(v, l, reading), l, brush);
+			DrawText(dc, Number(v, l, reading), l, color, brush);
 			break;
 		}
 		case "Chart":
 		{
 			dc.DrawRectangle(Brush(l.Fill), null, rect);
-			double[] array = (((object)reading == null || !reading.Value.HasValue) ? Array.Empty<double>() : sensors.Trail(l.Sensor));
+			double[] array = (((object?)reading == null || !reading.Value.HasValue) ? Array.Empty<double>() : sensors.Trail(l.Sensor));
 			if (array.Length > 1)
 			{
 				StreamGeometry streamGeometry2 = new StreamGeometry();
@@ -489,11 +550,12 @@ public sealed class Renderer
 						streamGeometryContext2.LineTo(new Point((double)num5 * l.Width / (double)(array.Length - 1), l.Height * (1.0 - Math.Clamp(array[num5] / Math.Max(0.001, l.Maximum), 0.0, 1.0))), isStroked: true, isSmoothJoin: false);
 					}
 				}
+				streamGeometry2.Freeze();
 				dc.DrawGeometry(null, pen, streamGeometry2);
 			}
 			else
 			{
-				DrawText(dc, "N/D", l, brush);
+				DrawText(dc, "N/D", l, color, brush);
 			}
 			break;
 		}
@@ -508,9 +570,9 @@ public sealed class Renderer
 				dc.DrawLine(pen, new Point(point.X + Math.Sin(num8) * num6 * 0.87, point.Y - Math.Cos(num8) * num6 * 0.87), new Point(point.X + Math.Sin(num8) * num6 * 0.94, point.Y - Math.Cos(num8) * num6 * 0.94));
 			}
 			DateTime now = DateTime.Now;
-			Hand(dc, point, num6 * 0.5, ((double)(now.Hour % 12) + (double)now.Minute / 60.0) * Math.PI / 6.0, brush, 3.0);
-			Hand(dc, point, num6 * 0.75, (double)now.Minute * Math.PI / 30.0, brush, 2.0);
-			Hand(dc, point, num6 * 0.8, (double)now.Second * Math.PI / 30.0, Brush("#7ca9b8"), 1.0);
+			Hand(dc, point, num6 * 0.5, ((double)(now.Hour % 12) + (double)now.Minute / 60.0) * Math.PI / 6.0, color, 3.0);
+			Hand(dc, point, num6 * 0.75, (double)now.Minute * Math.PI / 30.0, color, 2.0);
+			Hand(dc, point, num6 * 0.8, (double)now.Second * Math.PI / 30.0, "#7ca9b8", 1.0);
 			break;
 		}
 		default:
@@ -524,15 +586,15 @@ public sealed class Renderer
 			{
 				s = ((l.Kind == "Clock") ? Clock(l.Text) : l.Text);
 			}
-			DrawText(dc, s, l, brush);
+			DrawText(dc, s, l, color, brush);
 			break;
 		}
 		}
 	}
 
-	private static void Hand(DrawingContext dc, Point p, double r, double angle, Brush b, double width)
+	private static void Hand(DrawingContext dc, Point p, double r, double angle, string color, double width)
 	{
-		dc.DrawLine(new Pen(b, width), p, new Point(p.X + Math.Sin(angle) * r, p.Y - Math.Cos(angle) * r));
+		dc.DrawLine(GetPen(color, width), p, new Point(p.X + Math.Sin(angle) * r, p.Y - Math.Cos(angle) * r));
 	}
 
 	private static string Clock(string format)
@@ -563,13 +625,14 @@ public sealed class Renderer
 		}
 	}
 
-	private void DrawText(DrawingContext dc, string s, Layer l, Brush brush)
+	private void DrawText(DrawingContext dc, string s, Layer l, string color, Brush brush)
 	{
 		bool isIcon = l.Kind == "Icon";
-		string key = s + "|" + l.Font + "|" + l.FontSize + "|" + brush?.ToString() + "|" + l.Width + "|" + (isIcon ? "1" : "0");
-		if (!texts.TryGetValue(key, out FormattedText value))
+		string font = isIcon ? "Segoe Fluent Icons" : l.Font;
+		TextCacheKey key = new(s, font, l.FontSize, color, l.Width, isIcon);
+		if (!texts.TryGetValue(key, out FormattedText? value))
 		{
-			value = new FormattedText(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(isIcon ? "Segoe Fluent Icons" : l.Font), Math.Clamp(l.FontSize, 1.0, 512.0), brush, 1.0)
+			value = new FormattedText(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, GetTypeface(font), Math.Clamp(l.FontSize, 1.0, 512.0), brush, 1.0)
 			{
 				MaxTextWidth = Math.Max(1.0, l.Width),
 				Trimming = TextTrimming.CharacterEllipsis
@@ -589,7 +652,7 @@ public sealed class Renderer
 		{
 			x = ((l.Align == "Right") ? (l.Width - value.Width) : 0.0);
 		}
-		dc.PushClip(new RectangleGeometry(new Rect(0.0, 0.0, l.Width, l.Height)));
+		dc.PushClip(GetClipRect(l.Width, l.Height));
 		dc.DrawText(value, new Point(x, Math.Max(0.0, (l.Height - value.Height) / 2.0)));
 		dc.Pop();
 	}

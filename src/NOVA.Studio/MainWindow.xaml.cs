@@ -40,15 +40,24 @@ public partial class MainWindow : Window
     private bool resourcesReleased;
     private bool intensiveDiagnostics;
     private bool invalidateFrame = true;
+    private bool demandDirty = true;
     private long renderedRevision = -1;
     private long animationStamp = long.MinValue;
     private long deviceGeneration = -1;
-    private string demandKey = "";
+    private Project? lastDemandProject;
+    private int lastDemandLayerCount = -1;
+    private bool lastDemandIncludeAll;
+    private bool lastDemandActiveOutput;
+    private bool lastGaming;
+    private bool wasVisible = true;
     private readonly HashSet<string> usedSensors = new();
+    private readonly List<string> chartSensors = new();
     private DateTime lastPolicyUtc;
     private DateTime lastAutosaveUtc;
     private DateTime lastDiagUtc;
     private DateTime lastSensorUiUtc;
+    private DateTime lastShellSyncUtc;
+    private DateTime lastSimTickUtc;
     private DateTime lastFrameUtc;
     private RenderTargetBitmap? lastRenderedFrame;
 
@@ -65,15 +74,15 @@ public partial class MainWindow : Window
 
         DataContext = Shell;
         EnsureDefaultTemplatesSaved();
-        InitializeViews();
         SyncShellFromRuntime();
 
         Shell.SectionChanged += OnSectionChanged;
         OnSectionChanged(Shell.ActiveSection);
 
         InitSystemIntegration();
+        EnvironmentPolicy.Priority();
 
-        tickTimer.Interval = TimeSpan.FromMilliseconds(250);
+        tickTimer.Interval = TimeSpan.FromMilliseconds(500);
         tickTimer.Tick += OnTick;
         tickTimer.Start();
         ForceRenderNow();
@@ -98,27 +107,32 @@ public partial class MainWindow : Window
         }
     }
 
-    private void InitializeViews()
+    private UIElement GetOrCreateView(NavSection section)
     {
-        homeView = new HomeView(this);
-        editorView = new EditorView(this);
-        libraryView = new LibraryView(this);
-        sensorsView = new SensorsView(this);
-        deviceView = new DeviceView(this);
-        settingsView = new SettingsView(this);
-        diagnosticsView = new DiagnosticsView(this);
-
-        views[NavSection.Home] = homeView;
-        views[NavSection.Editor] = editorView;
-        views[NavSection.Library] = libraryView;
-        views[NavSection.Sensors] = sensorsView;
-        views[NavSection.Device] = deviceView;
-        views[NavSection.Settings] = settingsView;
-        views[NavSection.Diagnostics] = diagnosticsView;
+        if (views.TryGetValue(section, out UIElement? existing))
+        {
+            return existing;
+        }
+        UIElement created = section switch
+        {
+            NavSection.Home => homeView = new HomeView(this),
+            NavSection.Editor => editorView = new EditorView(this),
+            NavSection.Library => libraryView = new LibraryView(this),
+            NavSection.Sensors => sensorsView = new SensorsView(this),
+            NavSection.Device => deviceView = new DeviceView(this),
+            NavSection.Settings => settingsView = new SettingsView(this),
+            NavSection.Diagnostics => diagnosticsView = new DiagnosticsView(this),
+            _ => homeView ??= new HomeView(this)
+        };
+        views[section] = created;
+        return created;
     }
 
     public void NotifyStateChanged()
     {
+        demandDirty = true;
+        EnvironmentPolicy.Priority();
+        Runtime.Sensors.RefreshIntervals();
         SyncShellFromRuntime();
         homeView?.RefreshStats(null);
         deviceView?.LoadFromRuntime();
@@ -126,6 +140,7 @@ public partial class MainWindow : Window
 
     public void ForceRenderNow()
     {
+        demandDirty = true;
         invalidateFrame = true;
         RenderFrame(force: true);
     }
@@ -146,11 +161,11 @@ public partial class MainWindow : Window
         Runtime.CurrentProjectPath = path;
         Runtime.History.Clear();
         Runtime.Dirty = false;
-        demandKey = "";
+        demandDirty = true;
+        Shell.ActiveSection = NavSection.Editor;
         editorView?.BindProject();
         ForceRenderNow();
         homeView?.RefreshRecent();
-        Shell.ActiveSection = NavSection.Editor;
         SyncShellFromRuntime();
     }
 
@@ -170,7 +185,7 @@ public partial class MainWindow : Window
             FontSize = 22
         });
         Runtime.Dirty = true;
-        demandKey = "";
+        demandDirty = true;
         editorView?.BindProject();
         ForceRenderNow();
         SafeFiles.Notice($"Sensor '{name}' añadido al diseño.", TimeSpan.FromSeconds(4));
@@ -269,8 +284,9 @@ public partial class MainWindow : Window
             OpenProjectFile,
             profile =>
             {
-                Runtime.Options.Profile = profile;
+                Runtime.Options.ApplyPreset(profile);
                 Runtime.SavePerformance();
+                settingsView?.LoadFromRuntime();
                 NotifyStateChanged();
             },
             () =>
@@ -307,47 +323,108 @@ public partial class MainWindow : Window
 
     private void OnSectionChanged(NavSection section)
     {
-        if (views.TryGetValue(section, out UIElement? view))
-        {
-            ViewHost.Content = view;
-        }
-        demandKey = "";
+        bool existed = views.ContainsKey(section);
+        ViewHost.Content = GetOrCreateView(section);
+        demandDirty = true;
         ConfigureDemand();
 
-        if (section == NavSection.Home) homeView?.RefreshRecent();
-        else if (section == NavSection.Library) libraryView?.RefreshLibrary();
-        else if (section == NavSection.Sensors) sensorsView?.RefreshSensors();
-        else if (section == NavSection.Device) deviceView?.LoadFromRuntime();
-        else if (section == NavSection.Settings) settingsView?.LoadFromRuntime();
+        if (existed)
+        {
+            if (section == NavSection.Home) homeView?.RefreshRecent();
+            else if (section == NavSection.Library) libraryView?.RefreshLibrary();
+            else if (section == NavSection.Sensors) sensorsView?.RefreshSensors();
+            else if (section == NavSection.Device) deviceView?.LoadFromRuntime();
+            else if (section == NavSection.Settings) settingsView?.LoadFromRuntime();
+        }
+        if (section == NavSection.Editor && lastRenderedFrame != null)
+        {
+            editorView?.UpdateFrame(lastRenderedFrame);
+        }
+        else if (section == NavSection.Home && lastRenderedFrame != null)
+        {
+            homeView?.UpdatePreview(lastRenderedFrame);
+        }
     }
 
     private void ConfigureDemand()
     {
         bool visible = IsVisible && WindowState != WindowState.Minimized && !RuntimeState.Locked && !RuntimeState.Suspended;
         RuntimeState.Visible = visible;
-        bool includeAll = visible && Shell.ActiveSection == NavSection.Sensors;
-        bool activeOutput = visible || (!Runtime.Preferences.Simulation && Runtime.Device.Connected && !Runtime.Options.Paused && !Runtime.Options.ScreenOff && !RuntimeState.OutputOff);
+        if (wasVisible && !visible)
+        {
+            Runtime.ResetDiagnosticMeter();
+        }
+        wasVisible = visible;
 
-        string key = $"{Runtime.Project.Name}|{Runtime.Project.Layers.Count}|{includeAll}|{activeOutput}";
-        if (key == demandKey)
+        bool includeAll = visible && Shell.ActiveSection == NavSection.Sensors;
+        bool activeOutput = visible || Simulation.UseSimulatedSensors || (!Runtime.Preferences.Simulation && Runtime.Device.Connected && !Runtime.Options.Paused && !Runtime.Options.ScreenOff && !RuntimeState.OutputOff);
+
+        Project proj = Runtime.Project;
+        int layerCount = proj.Layers.Count;
+        if (!demandDirty && ReferenceEquals(lastDemandProject, proj) && lastDemandLayerCount == layerCount && lastDemandIncludeAll == includeAll && lastDemandActiveOutput == activeOutput)
         {
             return;
         }
-        demandKey = key;
+        demandDirty = false;
+        lastDemandProject = proj;
+        lastDemandLayerCount = layerCount;
+        lastDemandIncludeAll = includeAll;
+        lastDemandActiveOutput = activeOutput;
 
         usedSensors.Clear();
+        chartSensors.Clear();
         if (activeOutput)
         {
-            foreach (Layer l in Runtime.Project.Layers)
+            for (int i = 0; i < proj.Layers.Count; i++)
             {
+                Layer l = proj.Layers[i];
                 if (l.Visible && !string.IsNullOrEmpty(l.Sensor))
                 {
                     usedSensors.Add(l.Sensor);
+                    if (l.Kind == "Chart")
+                    {
+                        chartSensors.Add(l.Sensor);
+                    }
                 }
             }
         }
-        Runtime.Sensors.SetCharts(Runtime.Project.Layers.Where(l => l.Visible && l.Kind == "Chart").Select(l => l.Sensor));
+        Runtime.Sensors.SetCharts(chartSensors);
         Runtime.Sensors.SetDemand(usedSensors, includeAll);
+    }
+
+    private void UpdateTickInterval(bool visible, bool usbActive, bool animated, bool smoothing)
+    {
+        int targetMs;
+        if (!visible)
+        {
+            if (!usbActive && !Simulation.UseSimulatedSensors)
+            {
+                targetMs = 2000;
+            }
+            else if (animated || smoothing)
+            {
+                int fps = Math.Clamp(Runtime.Options.Fps(RuntimeState.Gaming), 1, 60);
+                targetMs = Math.Clamp(1000 / fps, 50, 500);
+            }
+            else
+            {
+                targetMs = 1000;
+            }
+        }
+        else if (animated || smoothing)
+        {
+            int fps = Math.Clamp(Math.Min(Runtime.Options.RenderHz, Runtime.Options.Fps(RuntimeState.Gaming)), 1, 60);
+            targetMs = Math.Clamp(1000 / fps, 33, 250);
+        }
+        else
+        {
+            targetMs = Shell.ActiveSection == NavSection.Editor ? 250 : 500;
+        }
+
+        if ((int)tickTimer.Interval.TotalMilliseconds != targetMs)
+        {
+            tickTimer.Interval = TimeSpan.FromMilliseconds(targetMs);
+        }
     }
 
     private void RenderFrame(bool force)
@@ -360,10 +437,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        Stopwatch sw = Stopwatch.StartNew();
+        long swStart = Stopwatch.GetTimestamp();
         RenderTargetBitmap bmp = Runtime.Renderer.Render(Runtime.Project, Runtime.Sensors, reuse: true);
-        sw.Stop();
-        RuntimeState.Metrics.RenderMs = sw.Elapsed.TotalMilliseconds;
+        RuntimeState.Metrics.RenderMs = Stopwatch.GetElapsedTime(swStart).TotalMilliseconds;
         RuntimeState.Metrics.Rendered++;
         lastRenderedFrame = bmp;
         renderedRevision = Runtime.Sensors.Revision;
@@ -389,7 +465,6 @@ public partial class MainWindow : Window
         try
         {
             DateTime now = DateTime.UtcNow;
-            ConfigureDemand();
 
             if ((now - lastPolicyUtc).TotalSeconds >= 2.0)
             {
@@ -397,26 +472,65 @@ public partial class MainWindow : Window
                 {
                     EnvironmentPolicy.Update();
                 }
+                bool outputOff = (RuntimeState.Locked && Runtime.Options.LockAction == "Apagar")
+                    || (!RuntimeState.Testing && Runtime.Options.IdleAction == "Apagar" && EnvironmentPolicy.Idle());
+                if (RuntimeState.OutputOff != outputOff)
+                {
+                    RuntimeState.OutputOff = outputOff;
+                    Runtime.Device.Notify();
+                    demandDirty = true;
+                }
+                if (RuntimeState.Gaming != lastGaming)
+                {
+                    lastGaming = RuntimeState.Gaming;
+                    EnvironmentPolicy.Priority();
+                    Runtime.Sensors.RefreshIntervals();
+                    Runtime.Device.Notify();
+                    if (lastGaming && intensiveDiagnostics)
+                    {
+                        Runtime.ResetDiagnosticMeter();
+                    }
+                }
                 lastPolicyUtc = now;
             }
 
+            ConfigureDemand();
+
             if (Simulation.UseSimulatedSensors)
             {
-                Simulation.TickSensors(Runtime.Sensors, tickTimer.Interval.TotalSeconds);
+                double simPeriodMs = Simulation.SensorSource.Scenario == SimulationScenario.WaveAnimation ? 250.0 : 1000.0;
+                double elapsedSimMs = (now - lastSimTickUtc).TotalMilliseconds;
+                if (elapsedSimMs >= simPeriodMs)
+                {
+                    Simulation.TickSensors(Runtime.Sensors, Math.Min(elapsedSimMs / 1000.0, 2.0));
+                    lastSimTickUtc = now;
+                }
             }
 
-            bool animated = Runtime.Renderer.Animated(Runtime.Project);
-            bool smoothing = Runtime.Sensors.HasPendingSmoothing(usedSensors);
-            long stamp = animated ? Runtime.Renderer.AnimationStamp(Runtime.Project) : animationStamp;
-            bool changed = invalidateFrame || smoothing || renderedRevision != Runtime.Sensors.Revision || deviceGeneration != Runtime.Device.Generation || (animated && stamp != animationStamp);
-            int minFrameMs = Math.Max(1000 / Math.Clamp(Runtime.Options.RenderHz, 1, 60), Runtime.Preferences.FrameMs > 0 ? Math.Min(Runtime.Preferences.FrameMs, 250) : 100);
+            bool visible = RuntimeState.Visible;
+            bool usbActive = !Runtime.Preferences.Simulation && Runtime.Device.Connected && !Runtime.Options.Paused && !Runtime.Options.ScreenOff && !RuntimeState.OutputOff;
+            bool animated = (visible || usbActive) && Runtime.Renderer.Animated(Runtime.Project);
+            bool smoothing = (visible || usbActive) && Runtime.Sensors.HasPendingSmoothing(usedSensors);
 
-            if (changed && (now - lastFrameUtc).TotalMilliseconds >= minFrameMs)
+            UpdateTickInterval(visible, usbActive, animated, smoothing);
+
+            if (visible || usbActive)
             {
-                RenderFrame(force: false);
-                lastFrameUtc = now;
+                long stamp = animated ? Runtime.Renderer.AnimationStamp(Runtime.Project) : animationStamp;
+                bool changed = invalidateFrame || smoothing || renderedRevision != Runtime.Sensors.Revision || deviceGeneration != Runtime.Device.Generation || (animated && stamp != animationStamp);
+                int minFrameMs = Math.Max(1000 / Math.Clamp(Runtime.Options.RenderHz, 1, 60), Runtime.Preferences.FrameMs > 0 ? Math.Min(Runtime.Preferences.FrameMs, 250) : 100);
+
+                if (changed && (now - lastFrameUtc).TotalMilliseconds >= minFrameMs)
+                {
+                    RenderFrame(force: false);
+                    lastFrameUtc = now;
+                }
+                else if (!changed)
+                {
+                    RuntimeState.Metrics.RenderSkipped++;
+                }
             }
-            else if (!changed)
+            else
             {
                 RuntimeState.Metrics.RenderSkipped++;
             }
@@ -428,18 +542,20 @@ public partial class MainWindow : Window
                 lastAutosaveUtc = now;
             }
 
-            if (RuntimeState.Visible)
+            if (visible)
             {
                 if (Shell.ActiveSection == NavSection.Sensors && (now - lastSensorUiUtc).TotalSeconds >= 1.0)
                 {
                     sensorsView?.RefreshSensors();
                     lastSensorUiUtc = now;
                 }
-                if ((Shell.ActiveSection == NavSection.Diagnostics || Shell.ActiveSection == NavSection.Home) && (now - lastDiagUtc).TotalSeconds >= 1.0)
+                double diagPeriodSec = Shell.ActiveSection == NavSection.Diagnostics ? 1.0 : 2.5;
+                if ((Shell.ActiveSection == NavSection.Diagnostics || Shell.ActiveSection == NavSection.Home) && (now - lastDiagUtc).TotalSeconds >= diagPeriodSec)
                 {
-                    Sample sample = Runtime.AcquireDiagnosticMeter(intensiveDiagnostics).Read();
-                    homeView?.RefreshStats(sample);
-                    diagnosticsView?.Update(sample);
+                    bool allowGpuPdh = intensiveDiagnostics && !RuntimeState.Gaming;
+                    Sample sample = Runtime.AcquireDiagnosticMeter(allowGpuPdh).Read();
+                    if (Shell.ActiveSection == NavSection.Home) homeView?.RefreshStats(sample);
+                    else diagnosticsView?.Update(sample);
                     lastDiagUtc = now;
                 }
                 if (Shell.ActiveSection == NavSection.Device && (now - lastSensorUiUtc).TotalSeconds >= 1.0)
@@ -447,7 +563,11 @@ public partial class MainWindow : Window
                     deviceView?.RefreshSimulationTelemetry();
                     lastSensorUiUtc = now;
                 }
-                SyncShellFromRuntime();
+                if ((now - lastShellSyncUtc).TotalSeconds >= 1.0)
+                {
+                    SyncShellFromRuntime();
+                    lastShellSyncUtc = now;
+                }
             }
         }
         catch (Exception ex)
@@ -592,6 +712,10 @@ public partial class MainWindow : Window
             Simulation.SensorSource.Scenario = SimulationScenario.Gaming;
             Simulation.TickSensors(Runtime.Sensors, 1.0);
             Runtime.Project = Templates.Hardware("NOVA Studio 5.0 · Gaming", advanced: true);
+            GetOrCreateView(NavSection.Editor);
+            GetOrCreateView(NavSection.Diagnostics);
+            GetOrCreateView(NavSection.Sensors);
+            GetOrCreateView(NavSection.Device);
             editorView?.BindProject();
             ForceRenderNow();
             RunVirtualFrameVerification();
@@ -652,6 +776,126 @@ public partial class MainWindow : Window
         RenderTargetBitmap rtb = new(w, h, 96.0, 96.0, System.Windows.Media.PixelFormats.Pbgra32);
         rtb.Render(this);
         Renderer.Save(rtb, path);
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct IoCounters
+    {
+        public ulong ReadOperationCount;
+        public ulong WriteOperationCount;
+        public ulong OtherOperationCount;
+        public ulong ReadTransferCount;
+        public ulong WriteTransferCount;
+        public ulong OtherTransferCount;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetProcessIoCounters(IntPtr hProcess, out IoCounters lpIoCounters);
+
+    private static async Task<Dictionary<string, object>> MeasurePhaseAsync(int settleMs, int durationMs)
+    {
+        if (settleMs > 0)
+        {
+            await Task.Delay(settleMs);
+        }
+
+        using Process proc = Process.GetCurrentProcess();
+        proc.Refresh();
+        TimeSpan cpu0 = proc.TotalProcessorTime;
+        GetProcessIoCounters(proc.Handle, out IoCounters io0);
+        long alloc0 = GC.GetTotalAllocatedBytes(precise: false);
+        int g0_0 = GC.CollectionCount(0);
+        int g1_0 = GC.CollectionCount(1);
+        int g2_0 = GC.CollectionCount(2);
+        Stopwatch sw = Stopwatch.StartNew();
+
+        await Task.Delay(durationMs);
+
+        sw.Stop();
+        proc.Refresh();
+        TimeSpan cpu1 = proc.TotalProcessorTime;
+        GetProcessIoCounters(proc.Handle, out IoCounters io1);
+        long alloc1 = GC.GetTotalAllocatedBytes(precise: false);
+        int g0 = GC.CollectionCount(0) - g0_0;
+        int g1 = GC.CollectionCount(1) - g1_0;
+        int g2 = GC.CollectionCount(2) - g2_0;
+
+        double secs = Math.Max(0.001, sw.Elapsed.TotalSeconds);
+        double cpuPct = (cpu1 - cpu0).TotalSeconds / (secs * Environment.ProcessorCount) * 100.0;
+        double privMiB = proc.PrivateMemorySize64 / (1024.0 * 1024.0);
+        double wsMiB = proc.WorkingSet64 / (1024.0 * 1024.0);
+        long writeBytes = (long)(io1.WriteTransferCount - io0.WriteTransferCount);
+        long writeOps = (long)(io1.WriteOperationCount - io0.WriteOperationCount);
+        double allocKiBPerSec = (alloc1 - alloc0) / 1024.0 / secs;
+
+        return new Dictionary<string, object>
+        {
+            ["cpuPct"] = Math.Round(cpuPct, 3),
+            ["privateMiB"] = Math.Round(privMiB, 2),
+            ["workingSetMiB"] = Math.Round(wsMiB, 2),
+            ["threads"] = proc.Threads.Count,
+            ["diskWriteBytes"] = writeBytes,
+            ["diskWriteOps"] = writeOps,
+            ["allocKiBPerSec"] = Math.Round(allocKiBPerSec, 2),
+            ["gc0"] = g0,
+            ["gc1"] = g1,
+            ["gc2"] = g2,
+            ["durationSec"] = Math.Round(secs, 2)
+        };
+    }
+
+    public async Task RunProfileProbeAsync(string outputJsonPath, double startupToLoadedMs, string? projectPath)
+    {
+        try
+        {
+            var report = new Dictionary<string, object>
+            {
+                ["timestampUtc"] = DateTime.UtcNow.ToString("O"),
+                ["os"] = Environment.OSVersion.ToString(),
+                ["cpuCores"] = Environment.ProcessorCount,
+                ["startupToLoadedMs"] = Math.Round(startupToLoadedMs, 1),
+                ["profile"] = RuntimeState.Options.Profile
+            };
+
+            // Phase 1: UI visible on Home
+            Shell.ActiveSection = NavSection.Home;
+            report["uiOpenHome"] = await MeasurePhaseAsync(settleMs: 1200, durationMs: 3000);
+
+            // Phase 2: Hidden in tray, idle (no simulation, no USB)
+            Hide();
+            report["idleHidden"] = await MeasurePhaseAsync(settleMs: 2000, durationMs: 5000);
+
+            // Phase 3: Hidden in tray, simulated sensors active + active advanced hardware template
+            Simulation.UseSimulatedSensors = true;
+            Simulation.SensorSource.Scenario = SimulationScenario.Gaming;
+            Runtime.Project = Templates.Hardware("NOVA Probe Gaming", advanced: true);
+            ForceRenderNow();
+            report["backgroundActiveSensors"] = await MeasurePhaseAsync(settleMs: 1500, durationMs: 5000);
+
+            // Phase 4: Visible on Editor with complex project (Shinobi if provided) + active sensors
+            RestoreWindow();
+            if (!string.IsNullOrEmpty(projectPath) && File.Exists(projectPath))
+            {
+                Runtime.Project = Store.Import(projectPath);
+            }
+            Shell.ActiveSection = NavSection.Editor;
+            editorView?.BindProject();
+            ForceRenderNow();
+            report["complexVisible"] = await MeasurePhaseAsync(settleMs: 1500, durationMs: 5000);
+
+            string? dir = Path.GetDirectoryName(outputJsonPath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+            string json = System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(outputJsonPath, json);
+        }
+        finally
+        {
+            closing = true;
+            Close();
+        }
     }
 
     private void SafeExecute(Action action)

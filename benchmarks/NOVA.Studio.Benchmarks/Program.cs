@@ -168,6 +168,14 @@ internal static class Program
             ArrayPool<byte>.Shared.Return(rented);
         });
 
+        // Production reuse=true path (same as MainWindow live render)
+        Measure("Render Shinobi (reuse=true, 200 frames)", warmup: 10, iterations: 200, () =>
+        {
+            RenderTargetBitmap bmp = renderer.Render(shinobi, sensors, reuse: true);
+            byte[] rented = Renderer.RentPixels(bmp);
+            ArrayPool<byte>.Shared.Return(rented);
+        });
+
         // Force full layer invalidate on each frame (simulating sensor revision changes)
         int step = 0;
         Measure("Render Shinobi (sensor change / step)", warmup: 5, iterations: 100, () =>

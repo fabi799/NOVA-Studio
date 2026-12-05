@@ -77,11 +77,60 @@ public sealed class PerformanceOptions
 
 	public bool BandDiff { get; set; } = true;
 
+	public static readonly string[] OfficialProfiles = new[]
+	{
+		"Ultraeficiente",
+		"Equilibrado",
+		"Rendimiento visual",
+		"Personalizado"
+	};
+
 	public static bool IsEfficiencyProfile(string profile)
-		=> profile == "Eficiencia" || profile == "Ahorro de recursos";
+		=> profile == "Ultraeficiente" || profile == "Eficiencia" || profile == "Ahorro de recursos";
 
 	public static bool IsFluidityProfile(string profile)
-		=> profile == "Fluidez" || profile == "Máxima fluidez";
+		=> profile == "Rendimiento visual" || profile == "Fluidez" || profile == "Máxima fluidez";
+
+	public static string CanonicalProfile(string? profile)
+	{
+		if (string.IsNullOrWhiteSpace(profile)) return "Equilibrado";
+		if (IsEfficiencyProfile(profile)) return "Ultraeficiente";
+		if (IsFluidityProfile(profile)) return "Rendimiento visual";
+		return profile == "Personalizado" ? "Personalizado" : "Equilibrado";
+	}
+
+	public void ApplyPreset(string profile)
+	{
+		string canonical = CanonicalProfile(profile);
+		Profile = canonical;
+		switch (canonical)
+		{
+			case "Ultraeficiente":
+				RenderHz = 10;
+				SendHz = 2;
+				AnimationFps = 10;
+				GamingFps = 5;
+				Priority = "BelowNormal";
+				Eco = true;
+				break;
+			case "Equilibrado":
+				RenderHz = 30;
+				SendHz = 5;
+				AnimationFps = 30;
+				GamingFps = 10;
+				Priority = "BelowNormal";
+				Eco = false;
+				break;
+			case "Rendimiento visual":
+				RenderHz = 60;
+				SendHz = 15;
+				AnimationFps = 60;
+				GamingFps = 20;
+				Priority = "Normal";
+				Eco = false;
+				break;
+		}
+	}
 
 	public int Interval(string id, string category, bool gaming)
 	{

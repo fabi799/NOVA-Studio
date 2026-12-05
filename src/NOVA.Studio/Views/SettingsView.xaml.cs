@@ -28,11 +28,8 @@ public partial class SettingsView : UserControl
             Preferences p = host.Runtime.Preferences;
             PerformanceOptions o = host.Runtime.Options;
 
-            ProfileCombo.ItemsSource = new[] { "Eficiencia", "Equilibrado", "Fluidez", "Personalizado" };
-            string normalized = PerformanceOptions.IsEfficiencyProfile(o.Profile) ? "Eficiencia"
-                : PerformanceOptions.IsFluidityProfile(o.Profile) ? "Fluidez"
-                : o.Profile;
-            ProfileCombo.SelectedItem = normalized;
+            ProfileCombo.ItemsSource = PerformanceOptions.OfficialProfiles;
+            ProfileCombo.SelectedItem = PerformanceOptions.CanonicalProfile(o.Profile);
 
             PriorityCombo.ItemsSource = new[] { "Idle", "BelowNormal", "Normal", "AboveNormal", "High" };
             PriorityCombo.SelectedItem = o.Priority;
@@ -80,7 +77,16 @@ public partial class SettingsView : UserControl
         Preferences p = host.Runtime.Preferences;
         PerformanceOptions o = host.Runtime.Options;
 
-        if (ProfileCombo.SelectedItem is string prof) o.Profile = prof;
+        if (ReferenceEquals(sender, ProfileCombo) && ProfileCombo.SelectedItem is string prof)
+        {
+            o.ApplyPreset(prof);
+            host.Runtime.SavePerformance();
+            LoadFromRuntime();
+            host.NotifyStateChanged();
+            return;
+        }
+
+        if (ProfileCombo.SelectedItem is string selectedProf) o.Profile = selectedProf;
         if (PriorityCombo.SelectedItem is string prio) o.Priority = prio;
         if (int.TryParse(RenderHzBox.Text, out int rhz)) o.RenderHz = Math.Clamp(rhz, 1, 60);
         if (int.TryParse(SendHzBox.Text, out int shz)) o.SendHz = Math.Clamp(shz, 1, 30);

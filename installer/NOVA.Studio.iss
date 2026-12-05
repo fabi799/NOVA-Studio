@@ -1,4 +1,6 @@
 ; NOVA Studio 5.0 — Portable Inno Setup Script (zero hardcoded personal paths)
+; Note: Installer is currently unsigned (no commercial code-signing certificate).
+; Upgrades preserve user profiles and configuration in %LocalAppData%\NOVA Studio.
 #define MyAppName "NOVA Studio"
 #define MyAppVersion "5.0.0"
 #define MyAppPublisher "NOVA Studio"
@@ -15,13 +17,15 @@ DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 LicenseFile=licenses\COMPONENTES.md
 OutputDir=output
-OutputBaseFilename=NOVA.Studio-{#MyAppVersion}-Setup
+OutputBaseFilename=NOVA-Studio-Setup
 SetupIconFile=..\src\NOVA.Studio\nova.ico
 Compression=lzma2/max
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
+CloseApplications=yes
+RestartApplications=no
 WizardStyle=modern
 
 [Languages]

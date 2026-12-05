@@ -19,15 +19,20 @@ public static class App
 	[STAThread]
 	public static int Main(string[] args)
 	{
+		Stopwatch startupSw = Stopwatch.StartNew();
 		try
 		{
 			NativeLoader.Secure();
 			System.Windows.Forms.Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
 			int shotIdx = Array.IndexOf(args, "--audit-screenshots");
 			string? screenshotDir = (shotIdx >= 0 && shotIdx + 1 < args.Length) ? args[shotIdx + 1] : null;
-			if (!string.IsNullOrEmpty(screenshotDir))
+			int probeIdx = Array.IndexOf(args, "--profile-probe");
+			string? probeOutPath = (probeIdx >= 0 && probeIdx + 1 < args.Length) ? args[probeIdx + 1] : null;
+			int projIdx = Array.IndexOf(args, "--probe-project");
+			string? probeProjectPath = (projIdx >= 0 && projIdx + 1 < args.Length) ? args[projIdx + 1] : null;
+			if (!string.IsNullOrEmpty(screenshotDir) || !string.IsNullOrEmpty(probeOutPath))
 			{
-				Store.Root = Path.Combine(Path.GetTempPath(), "nova_visual_audit_" + Guid.NewGuid().ToString("N")[..8]);
+				Store.Root = Path.Combine(Path.GetTempPath(), "nova_probe_" + Guid.NewGuid().ToString("N")[..8]);
 				RuntimeState.Testing = true;
 			}
 			Directory.SetCurrentDirectory(AppContext.BaseDirectory);
@@ -114,6 +119,14 @@ public static class App
 			if (!string.IsNullOrEmpty(screenshotDir))
 			{
 				window.Loaded += async (_, _) => await window.RunVisualAuditAsync(screenshotDir);
+			}
+			else if (!string.IsNullOrEmpty(probeOutPath))
+			{
+				window.Loaded += async (_, _) =>
+				{
+					double startupMs = startupSw.Elapsed.TotalMilliseconds;
+					await window.RunProfileProbeAsync(probeOutPath, startupMs, probeProjectPath);
+				};
 			}
 			else if (!RuntimeState.ShowAtLaunch && LaunchPolicy.Hidden(args, RuntimeState.Options.StartHidden))
 			{
