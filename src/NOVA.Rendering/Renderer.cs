@@ -16,7 +16,9 @@ public sealed class Renderer
 
 	private RenderTargetBitmap? reusable;
 
-	private readonly Dictionary<string, Frames> images = new Dictionary<string, Frames>();
+	private readonly ImageLruCache<Frames> images = new(48L * 1024L * 1024L);
+
+	private readonly HashSet<string> pendingAsyncGifs = new(StringComparer.OrdinalIgnoreCase);
 
 	private readonly Dictionary<string, FormattedText> texts = new Dictionary<string, FormattedText>();
 
@@ -29,6 +31,34 @@ public sealed class Renderer
 	private readonly Dictionary<string, long> failedImages = new Dictionary<string, long>();
 
 	private static readonly Dictionary<string, Brush> brushCache = new Dictionary<string, Brush>();
+
+	private static readonly Dictionary<(string Color, double Width), Pen> penCache = new();
+
+	public bool AsyncGifLoading { get; set; }
+
+	public event Action<string>? ImageReady;
+
+	public long ImageCacheHits => images.Hits;
+	public long ImageCacheMisses => images.Misses;
+	public long ImageCacheBytes => images.TotalBytes;
+	public int ImageCacheEntries => images.Count;
+
+	private static Pen GetPen(string color, double width)
+	{
+		double w = Math.Max(0.0, Math.Round(width, 2));
+		(string, double) key = (color, w);
+		if (!penCache.TryGetValue(key, out Pen? p))
+		{
+			p = new Pen(Brush(color), w);
+			p.Freeze();
+			if (penCache.Count > 512)
+			{
+				penCache.Clear();
+			}
+			penCache[key] = p;
+		}
+		return p;
+	}
 
 	public void Invalidate()
 	{
@@ -45,7 +75,7 @@ public sealed class Renderer
 			if (item.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
 			{
 				Image(item);
-				if (images.TryGetValue(item, out Frames value))
+				if (images.TryGet(item, out Frames? value) && value != null)
 				{
 					num = Math.Min(num, value.Delays.Min());
 				}
@@ -91,7 +121,7 @@ public sealed class Renderer
 				continue;
 			}
 			Image(item);
-			if (images.TryGetValue(item, out Frames value))
+			if (images.TryGet(item, out Frames? value) && value != null)
 			{
 				long num2 = Environment.TickCount64 % value.Total;
 				int num3 = 0;
@@ -158,6 +188,16 @@ public sealed class Renderer
 		return true;
 	}
 
+	private static long EstimateBytes(BitmapSource[] frames)
+	{
+		long total = 0;
+		for (int i = 0; i < frames.Length; i++)
+		{
+			total += (long)frames[i].PixelWidth * frames[i].PixelHeight * 4L;
+		}
+		return Math.Max(1, total);
+	}
+
 	private BitmapSource? Image(string asset)
 	{
 		if (string.IsNullOrEmpty(asset))
@@ -170,47 +210,71 @@ public sealed class Renderer
 		}
 		try
 		{
-			if (!images.TryGetValue(asset, out Frames value2))
+			if (!images.TryGet(asset, out Frames? value2) || value2 == null)
 			{
-				if (images.Count >= 8)
-				{
-					images.Clear();
-				}
 				if (asset.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
 				{
-					if (images.Count > 8)
+					string resolvedGif = Store.Resolve(asset);
+					if (AsyncGifLoading)
 					{
-						images.Clear();
+						lock (pendingAsyncGifs)
+						{
+							if (pendingAsyncGifs.Add(asset))
+							{
+								_ = System.Threading.Tasks.Task.Run(() =>
+								{
+									try
+									{
+										(BitmapSource[] f, int[] d) = GifFrames.Decode(resolvedGif);
+										Frames loaded = new(f, d, d.Sum());
+										images.Put(asset, loaded, EstimateBytes(f));
+										ImageReady?.Invoke(asset);
+									}
+									catch (Exception ex)
+									{
+										Store.Log(ex);
+										failedImages[asset] = Environment.TickCount64 + 30000;
+									}
+									finally
+									{
+										lock (pendingAsyncGifs) pendingAsyncGifs.Remove(asset);
+									}
+								});
+							}
+						}
+						return null;
 					}
-					(BitmapSource[], int[]) tuple = GifFrames.Decode(Store.Resolve(asset));
-					TrimImages(tuple.Item1);
-					images[asset] = new Frames(tuple.Item1, tuple.Item2, tuple.Item2.Sum());
-					return Image(asset);
+					(BitmapSource[] frames, int[] delays) = GifFrames.Decode(resolvedGif);
+					value2 = new Frames(frames, delays, delays.Sum());
+					images.Put(asset, value2, EstimateBytes(frames));
 				}
-				SafeFiles.Image(Store.Resolve(asset));
-				using FileStream bitmapStream = File.OpenRead(Store.Resolve(asset));
-				BitmapDecoder bitmapDecoder = BitmapDecoder.Create(bitmapStream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-				if (bitmapDecoder.Frames[0].PixelWidth > 8192 || bitmapDecoder.Frames[0].PixelHeight > 8192 || bitmapDecoder.Frames.Count > 600)
+				else
 				{
-					throw new InvalidDataException("Imagen demasiado grande.");
-				}
-				BitmapFrame bitmapFrame = bitmapDecoder.Frames[0];
-				BitmapSource bitmapSource = bitmapFrame;
-				if (Math.Max(bitmapFrame.PixelWidth, bitmapFrame.PixelHeight) > 960)
-				{
-					double num = 960.0 / (double)Math.Max(bitmapFrame.PixelWidth, bitmapFrame.PixelHeight);
-					bitmapSource = new WriteableBitmap(new TransformedBitmap(bitmapFrame, new ScaleTransform(num, num)));
+					string resolved = Store.Resolve(asset);
+					SafeFiles.Image(resolved);
+					using FileStream bitmapStream = File.OpenRead(resolved);
+					BitmapDecoder bitmapDecoder = BitmapDecoder.Create(bitmapStream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+					if (bitmapDecoder.Frames[0].PixelWidth > 8192 || bitmapDecoder.Frames[0].PixelHeight > 8192 || bitmapDecoder.Frames.Count > 600)
+					{
+						throw new InvalidDataException("Imagen demasiado grande.");
+					}
+					BitmapFrame bitmapFrame = bitmapDecoder.Frames[0];
+					BitmapSource bitmapSource = bitmapFrame;
+					if (Math.Max(bitmapFrame.PixelWidth, bitmapFrame.PixelHeight) > 960)
+					{
+						double num = 960.0 / (double)Math.Max(bitmapFrame.PixelWidth, bitmapFrame.PixelHeight);
+						bitmapSource = new WriteableBitmap(new TransformedBitmap(bitmapFrame, new ScaleTransform(num, num)));
+					}
 					bitmapSource.Freeze();
+					BitmapSource[] array = new BitmapSource[1] { bitmapSource };
+					int[] array2 = new int[1] { 1000 };
+					value2 = new Frames(array, array2, 1000);
+					images.Put(asset, value2, EstimateBytes(array));
 				}
-				BitmapSource[] array = new BitmapSource[1] { bitmapSource };
-				int[] array2 = new int[1] { 1000 };
-				BitmapSource[] array3 = array;
-				for (int i = 0; i < array3.Length; i++)
-				{
-					array3[i].Freeze();
-				}
-				TrimImages(array);
-				value2 = (images[asset] = new Frames(array, array2, array2.Sum()));
+			}
+			if (value2.Images.Length == 1)
+			{
+				return value2.Images[0];
 			}
 			long num2 = Environment.TickCount64 % value2.Total;
 			int num3 = 0;
@@ -226,16 +290,6 @@ public sealed class Renderer
 			SafeFiles.Notice("No se pudo cargar la imagen «" + asset + "»: " + ex.Message);
 			failedImages[asset] = Environment.TickCount64 + 30000;
 			return null;
-		}
-	}
-
-	private void TrimImages(BitmapSource[] added)
-	{
-		long num = added.Sum((BitmapSource f) => (long)f.PixelWidth * (long)f.PixelHeight * 4);
-		long num2 = images.Values.Sum((Frames f) => f.Images.Sum((BitmapSource i) => (long)i.PixelWidth * (long)i.PixelHeight * 4));
-		if (num + num2 > 48000000)
-		{
-			images.Clear();
 		}
 	}
 
@@ -371,7 +425,7 @@ public sealed class Renderer
 			}
 		}
 		Brush brush = Brush(color);
-		Pen pen = new Pen(brush, Math.Max(0.0, l.Stroke));
+		Pen pen = GetPen(color, l.Stroke);
 		double num2 = (v.HasValue ? Math.Clamp(v.Value / Math.Max(0.0001, l.Maximum), 0.0, 1.0) : 0.0);
 		if (l.Shadow > 0.0)
 		{

@@ -11,8 +11,9 @@
   - **Fase 2:** Completada en `refactor/v5-modular-architecture` y fusionada en `develop` (`NOVA.Core`, `NOVA.Rendering`, `NOVA.Studio`, `AppRuntime`, `TrayController`).
   - **Fase 3:** Completada en `feature/simulation-engine` y fusionada en `develop` (`VirtualScreenPort`, `SimulatedSensorSource`, `SimulationController`).
   - **Fase 4:** Completada en `feature/design-system-shell` y fusionada en `develop`.
-  - **Fase 5:** Completada en `feature/studio-views-editor` y fusionada en `develop` (7 vistas completas `HomeView`, `EditorView`, `LibraryView`, `SensorsView`, `DeviceView`, `SettingsView`, `DiagnosticsView`, indicador de capas fuera de lienzo, `History` O(1); `0 errores`, `20/20` tests passing).
-  - **Siguiente paso inmediato:** Iniciar **Fase 6** (`git checkout -b feature/performance-optimizations develop`): optimización extrema de renderizado, suavizado, sensores, ETW O(1), GIF `LockBits` + async, caché LRU 48 MiB, `ThumbnailService`, SIMD RGB565 y USB `BandDiff`, re-ejecutando `NOVA.Studio.Benchmarks`.
+  - **Fase 5:** Completada en `feature/studio-views-editor` y fusionada en `develop`.
+  - **Fase 6:** Completada en `feature/performance-optimizations` y fusionada en `develop` (`GifFrames` `2,47×`, `Protocol.Rgb565` `2,02×`, `BandDiff` `-75,6 %` bytes USB verificado `0 px` diff en `VirtualScreenPort`, `ImageLruCache` 48 MiB, `PresentCapture` O(1), `EnvironmentPolicy` caché; `24/24` tests passing; ver [BENCHMARKS.md](BENCHMARKS.md)).
+  - **Siguiente paso inmediato:** Iniciar **Fase 7** (`git checkout -b feature/migrations-security develop`): `MigrationService` versionado con backups/restauración, fixture anonimizado para CI, verificación local de compatibilidad con perfil real (solo lectura) y auditoría de seguridad.
 
 ## Comprobaciones ejecutadas en la última sesión
 

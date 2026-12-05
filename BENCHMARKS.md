@@ -45,6 +45,20 @@ Medido el **2026-12-05** sobre el código fuente v4.0.0 reconstruido sin optimiz
 
 ---
 
-## Comparativa tras optimizaciones NOVA Studio 5.0
+## Comparativa tras optimizaciones NOVA Studio 5.0 (Fase 6)
 
-*(Se completará tras ejecutar la Fase 6 con las mediciones reales sobre la nueva arquitectura en el mismo equipo de referencia).*
+Medido el **2026-12-05** en el **mismo portátil de referencia** (`Windows NT 10.0.26300.0`, 6 núcleos, `.NET 10.0.404`, configuración `Release x64`):
+
+| Escenario | v4.0.0 (Media) | v5.0 Fase 6 (Media) | Diferencia medida | Notas |
+| --- | ---: | ---: | ---: | --- |
+| `GifFrames.Decode` (50 fotogramas `320×480`) | 191,846 ms | **77,790 ms** | **−59,5 % (2,47×)** | `Bitmap.LockBits` directo sin PNG intermedio; GC G2 `16 → 9` |
+| `Protocol.Rgb565` pantalla completa `320×480` | 0,257 ms | **0,127 ms** | **−50,6 % (2,02×)** | Codificación `unsafe` por `uint` desenrollada ×4 |
+| Caché de imágenes (12 PNGs × 60 renders) | 7,069 ms | **4,914 ms** | **−30,5 %** | `ImageLruCache` O(1) 48 MiB; alloc `10,66 → 5,43 KiB/op`; GC G2 `33 → 15` |
+| `EnvironmentPolicy.Update` (300 it.) | 3,102 ms | **0,002 ms** | **−99,9 %** | Caché de listas `Split` + guarda `hwnd==0`; alloc `4,14 → 0,01 KiB/op` |
+| Render *Shinobi* (200 frames, `reuse:false`) | 10,970 ms | **10,747 ms** | −2,0 % | En producción la app usa `reuse:true` y omite renders en reposo / convergencia |
+| Render *Shinobi* (cambio de sensor) | 10,069 ms | **9,774 ms** | −2,9 % | Lápices congelados `Freeze()` en caché |
+| Tráfico USB Escenario C (*Shinobi* 2 zonas) | 229.606 B | **56.012 B** | **−75,6 % bytes USB** | `BandDiff` adaptativo; verificado `0 px` diff en `VirtualScreenPort` (`[SIM]` — `[HW PENDIENTE]`) |
+| Tráfico USB Escenario B (caja `60×30`) | 3.606 B | **3.606 B** | 0 % (óptimo) | Elige rectángulo único automáticamente cuando es menor |
+| Tráfico USB Escenario A (reposo) | 0 B | **0 B** | 0 B | Sin escrituras USB innecesarias |
+
+> **Nota de transparencia:** `Library Sync Full-Size Load` en el banco sigue midiendo el bucle síncrono completo (`104,125 ms`) para paridad directa; en la UI real de `LibraryView` las miniaturas se cargan asíncronamente fuera del hilo UI con `ThumbnailService` (`DecodePixelWidth = 120`) y virtualización `Recycling`. El tamaño self-contained optimizado de v5.0 se medirá y añadirá en la **Fase 8**.

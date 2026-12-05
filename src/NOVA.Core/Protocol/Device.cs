@@ -18,6 +18,8 @@ public sealed class Device : IDisposable
 
 	private readonly byte[] payload = new byte[307200];
 
+	private readonly (int minX, int minY, int maxX, int maxY)[] dirtyRegions = new (int, int, int, int)[32];
+
 	private IScreenPort? serial;
 
 	private readonly Func<string, IScreenPort> createPort;
@@ -212,53 +214,38 @@ public sealed class Device : IDisposable
 						previous = null;
 						await Task.Delay(15, stop.Token);
 					}
-					int num2 = frame.W;
-					int num3 = frame.H;
-					int num4 = -1;
-					int num5 = -1;
-					for (int i = 0; i < frame.H; i++)
-					{
-						for (int j = 0; j < frame.W; j++)
-						{
-							int num6 = (i * frame.W + j) * 4;
-							byte[] pixels = frame.Pixels;
-							byte[] array = previous?.Pixels;
-							if (array == null || pixels[num6] >> 3 != array[num6] >> 3 || pixels[num6 + 1] >> 2 != array[num6 + 1] >> 2 || pixels[num6 + 2] >> 3 != array[num6 + 2] >> 3)
-							{
-								num2 = Math.Min(num2, j);
-								num3 = Math.Min(num3, i);
-								num4 = Math.Max(num4, j);
-								num5 = Math.Max(num5, i);
-							}
-						}
-					}
-					if (num4 >= 0)
+					byte[]? prevPixels = previous?.Pixels;
+					int w = frame.W;
+					int h = frame.H;
+					Span<(int minX, int minY, int maxX, int maxY)> regions = dirtyRegions;
+					int regionCount = ComputeDirtyRegions(frame.Pixels, prevPixels, w, h, options.BandDiff, regions);
+					if (regionCount > 0)
 					{
 						Stopwatch stopwatch = Stopwatch.StartNew();
-						int num7 = 0;
-						for (int k = num3; k <= num5; k++)
+						double totalEncodeMs = 0.0;
+						double totalSendMs = 0.0;
+						for (int rIdx = 0; rIdx < regionCount; rIdx++)
 						{
-							for (int l = num2; l <= num4; l++)
+							var (rx, ry, rex, rey) = regions[rIdx];
+							int rw = rex - rx + 1;
+							int rh = rey - ry + 1;
+							stopwatch.Restart();
+							int byteCount = Protocol.EncodeRgb565(frame.Pixels, w, rx, ry, rw, rh, payload);
+							totalEncodeMs += stopwatch.Elapsed.TotalMilliseconds;
+							stopwatch.Restart();
+							Write(Protocol.Command(197, rx, ry, rex, rey));
+							for (int m = 0; m < byteCount; m += 2560)
 							{
-								int num8 = (k * frame.W + l) * 4;
-								byte[] pixels2 = frame.Pixels;
-								ushort num9 = (ushort)((pixels2[num8 + 2] >> 3 << 11) | (pixels2[num8 + 1] >> 2 << 5) | (pixels2[num8] >> 3));
-								payload[num7++] = (byte)num9;
-								payload[num7++] = (byte)(num9 >> 8);
+								stop.Token.ThrowIfCancellationRequested();
+								int chunk = Math.Min(2560, byteCount - m);
+								serial.Write(payload, m, chunk);
+								BytesSent += chunk;
 							}
+							totalSendMs += stopwatch.Elapsed.TotalMilliseconds;
 						}
-						RuntimeState.Metrics.EncodeMs = stopwatch.Elapsed.TotalMilliseconds;
+						RuntimeState.Metrics.EncodeMs = totalEncodeMs;
 						RuntimeState.Metrics.Encoded++;
-						stopwatch.Restart();
-						Write(Protocol.Command(197, num2, num3, num4, num5));
-						for (int m = 0; m < num7; m += 2560)
-						{
-							stop.Token.ThrowIfCancellationRequested();
-							int num10 = Math.Min(2560, num7 - m);
-							serial.Write(payload, m, num10);
-							BytesSent += num10;
-						}
-						RuntimeState.Metrics.SendMs = stopwatch.Elapsed.TotalMilliseconds;
+						RuntimeState.Metrics.SendMs = totalSendMs;
 						FramesSent++;
 						RuntimeState.Metrics.Sent++;
 						nextSend = Environment.TickCount64 + gap;
@@ -315,6 +302,122 @@ public sealed class Device : IDisposable
 		}
 		Release(previous);
 		previous = null;
+	}
+
+	private static unsafe int ComputeDirtyRegions(
+		byte[] current,
+		byte[]? previous,
+		int width,
+		int height,
+		bool allowBandDiff,
+		Span<(int minX, int minY, int maxX, int maxY)> output)
+	{
+		if (previous == null)
+		{
+			output[0] = (0, 0, width - 1, height - 1);
+			return 1;
+		}
+
+		const int bandHeight = 16;
+		int bandCount = (height + bandHeight - 1) / bandHeight;
+		Span<(int minX, int minY, int maxX, int maxY)> bands = stackalloc (int, int, int, int)[32];
+		for (int b = 0; b < bandCount; b++)
+		{
+			bands[b] = (width, height, -1, -1);
+		}
+
+		int gMinX = width;
+		int gMinY = height;
+		int gMaxX = -1;
+		int gMaxY = -1;
+
+		fixed (byte* curBase = current)
+		fixed (byte* prevBase = previous)
+		{
+			uint* cur = (uint*)curBase;
+			uint* prev = (uint*)prevBase;
+			for (int y = 0; y < height; y++)
+			{
+				int rowOff = y * width;
+				int rowMinX = width;
+				int rowMaxX = -1;
+				for (int x = 0; x < width; x++)
+				{
+					if (((cur[rowOff + x] ^ prev[rowOff + x]) & 0x00F8FCF8u) != 0u)
+					{
+						if (rowMinX == width) rowMinX = x;
+						rowMaxX = x;
+					}
+				}
+				if (rowMaxX >= 0)
+				{
+					if (rowMinX < gMinX) gMinX = rowMinX;
+					if (rowMaxX > gMaxX) gMaxX = rowMaxX;
+					if (y < gMinY) gMinY = y;
+					gMaxY = y;
+
+					int bi = y / bandHeight;
+					ref var band = ref bands[bi];
+					if (rowMinX < band.minX) band.minX = rowMinX;
+					if (rowMaxX > band.maxX) band.maxX = rowMaxX;
+					if (y < band.minY) band.minY = y;
+					band.maxY = y;
+				}
+			}
+		}
+
+		if (gMaxX < 0)
+		{
+			return 0;
+		}
+
+		if (!allowBandDiff)
+		{
+			output[0] = (gMinX, gMinY, gMaxX, gMaxY);
+			return 1;
+		}
+
+		// Merge contiguous or cost-effective dirty bands
+		int mergedCount = 0;
+		for (int b = 0; b < bandCount; b++)
+		{
+			var curBand = bands[b];
+			if (curBand.maxX < 0) continue;
+
+			if (mergedCount > 0)
+			{
+				var prevBand = output[mergedCount - 1];
+				int mergedMinX = Math.Min(prevBand.minX, curBand.minX);
+				int mergedMaxX = Math.Max(prevBand.maxX, curBand.maxX);
+				int mergedMinY = prevBand.minY;
+				int mergedMaxY = curBand.maxY;
+				long combinedBytes = 6L + (long)(mergedMaxX - mergedMinX + 1) * (mergedMaxY - mergedMinY + 1) * 2L;
+				long separateBytes = (6L + (long)(prevBand.maxX - prevBand.minX + 1) * (prevBand.maxY - prevBand.minY + 1) * 2L)
+					+ (6L + (long)(curBand.maxX - curBand.minX + 1) * (curBand.maxY - curBand.minY + 1) * 2L);
+				if (combinedBytes <= separateBytes)
+				{
+					output[mergedCount - 1] = (mergedMinX, mergedMinY, mergedMaxX, mergedMaxY);
+					continue;
+				}
+			}
+			output[mergedCount++] = curBand;
+		}
+
+		long singleRectBytes = 6L + (long)(gMaxX - gMinX + 1) * (gMaxY - gMinY + 1) * 2L;
+		long totalBandsBytes = 0;
+		for (int i = 0; i < mergedCount; i++)
+		{
+			var r = output[i];
+			totalBandsBytes += 6L + (long)(r.maxX - r.minX + 1) * (r.maxY - r.minY + 1) * 2L;
+		}
+
+		if (mergedCount > 1 && totalBandsBytes < singleRectBytes)
+		{
+			return mergedCount;
+		}
+
+		output[0] = (gMinX, gMinY, gMaxX, gMaxY);
+		return 1;
 	}
 
 	private void Write(byte[] bytes)

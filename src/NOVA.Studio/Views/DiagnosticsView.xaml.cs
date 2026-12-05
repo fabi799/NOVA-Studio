@@ -50,9 +50,10 @@ public partial class DiagnosticsView : UserControl
         DetailText.Text =
             $"Sensores activos: {m.ActiveSensors} · Dispositivos consultados: {m.ActiveHardware}\n" +
             $"Última consulta: {m.SensorMs:F2} ms · Render: {m.RenderMs:F2} ms · Codificación: {m.EncodeMs:F2} ms · Envío: {m.SendMs:F2} ms\n" +
+            $"Caché LRU imágenes: {host.Runtime.Renderer.ImageCacheEntries} entradas ({host.Runtime.Renderer.ImageCacheBytes / 1048576.0:F2} MiB) · Hits {host.Runtime.Renderer.ImageCacheHits} / Miss {host.Runtime.Renderer.ImageCacheMisses}\n" +
             $"GPU motor máx: {sample.GpuMaxEnginePercent?.ToString("F2") ?? "N/D"} % · VRAM proceso: {sample.VramMiB?.ToString("F2") ?? "N/D"} MiB · Hilos: {sample.Threads}\n" +
             $"Estado sensores: {host.Runtime.Sensors.Status}\n" +
-            $"Estado dispositivo: {host.Runtime.Device.Status}\n" +
+            $"Estado dispositivo: {host.Runtime.Device.Status} · BandDiff: {(host.Runtime.Options.BandDiff ? "ON" : "OFF")}\n" +
             $"Estado ETW: {m.FpsState}\n" +
             $"Gaming activo: {RuntimeState.Gaming} · Ventana primer plano: {(string.IsNullOrEmpty(RuntimeState.ForegroundName) ? "N/D" : RuntimeState.ForegroundName)}";
     }
