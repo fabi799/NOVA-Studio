@@ -8,8 +8,9 @@
 - **Estado de fases:**
   - **Fase 0:** Completada (`v4.0.0-baseline` + `BENCHMARKS.md` + repo `NOVA-Studio` + 12 docs).
   - **Fase 1:** Completada en `fix/v5-baseline-stability` y fusionada en `develop` (9 bugs confirmados resueltos, pruebas separadas en `tests/NOVA.Studio.Tests`).
-  - **Fase 2:** Completada en `refactor/v5-modular-architecture` y fusionada en `develop` (`NOVA.Core`, `NOVA.Rendering`, `NOVA.Studio`, `AppRuntime`, `TrayController`; `17/17` tests passing).
-  - **Siguiente paso inmediato:** Iniciar **Fase 3** (`git checkout -b feature/simulation-engine develop`): implementar `VirtualScreenPort`, `SimulatedSensorSource`, `SimulationController` y pruebas de reconstrucción de framebuffer pixel a pixel.
+  - **Fase 2:** Completada en `refactor/v5-modular-architecture` y fusionada en `develop` (`NOVA.Core`, `NOVA.Rendering`, `NOVA.Studio`, `AppRuntime`, `TrayController`).
+  - **Fase 3:** Completada en `feature/simulation-engine` y fusionada en `develop` (`VirtualScreenPort`, `SimulatedSensorSource`, `SimulationController`, `20/20` tests passing incluyendo paridad pixel-exacta de framebuffer RGB565).
+  - **Siguiente paso inmediato:** Iniciar **Fase 4** (`git checkout -b feature/design-system-shell develop`): construir el sistema de diseño WPF (`TokensDark.xaml`, `TokensLight.xaml`, `Controls.xaml`, `Icons.xaml`), base MVVM y el nuevo shell `MainWindow.xaml`.
 
 ## Comprobaciones ejecutadas en la última sesión
 

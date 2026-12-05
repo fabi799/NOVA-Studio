@@ -669,6 +669,33 @@ public sealed class Sensors : IDisposable
 		}
 	}
 
+	public void ApplySimulatedReadings(IEnumerable<Reading> readings)
+	{
+		long now = Environment.TickCount64;
+		lock (sync)
+		{
+			foreach (Reading r in readings)
+			{
+				Reading stamped = r with { SampledTick = now };
+				values[r.Id] = stamped;
+				if (stamped.Value.HasValue && chartDemand.Contains(r.Id))
+				{
+					if (!history.TryGetValue(r.Id, out Queue<double>? q))
+					{
+						q = (history[r.Id] = new Queue<double>(64));
+					}
+					q.Enqueue(stamped.Value.Value);
+					while (q.Count > 60)
+					{
+						q.Dequeue();
+					}
+				}
+			}
+			Status = "Simulación de sensores activa";
+		}
+		Interlocked.Increment(ref revision);
+	}
+
 	public void Dispose()
 	{
 		if (Interlocked.Exchange(ref disposed, 1) != 0)

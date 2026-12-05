@@ -5,7 +5,7 @@
 | **Fase 0** | `main` / `develop` | Recuperación v4.0.0, benchmarks iniciales, repo privado GitHub y documentación viva | Completada |
 | **Fase 1** | `fix/v5-baseline-stability` | Separación de tests (`NOVA.Studio.Tests`) y corrección de los 9 bugs confirmados | Completada |
 | **Fase 2** | `refactor/v5-modular-architecture` | Separación modular (`NOVA.Core`, `NOVA.Rendering`, `NOVA.Studio`) y extracción de `AppRuntime` | Completada |
-| **Fase 3** | `feature/simulation-engine` | Simulador completo (`VirtualScreenPort`, `SimulatedSensorSource`, comparador pixel-exacto) | Pendiente |
+| **Fase 3** | `feature/simulation-engine` | Simulador completo (`VirtualScreenPort`, `SimulatedSensorSource`, comparador pixel-exacto) | Completada |
 | **Fase 4** | `feature/design-system-shell` | Sistema de diseño Dark/Light, tokens XAML y shell principal de navegación | Pendiente |
 | **Fase 5** | `feature/studio-views-editor` | Nuevo Editor profesional de diseños y las 7 vistas completas en MVVM | Pendiente |
 | **Fase 6** | `feature/performance-optimizations` | Optimización extrema (idle, smoothing, ETW O(1), GIF `LockBits`, LRU, Biblioteca virtualizada, USB BandDiff + SIMD) | Pendiente |
