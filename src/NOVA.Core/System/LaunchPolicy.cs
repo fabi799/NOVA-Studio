@@ -49,7 +49,7 @@ public static class LaunchPolicy
 		{
 			return result;
 		}
-		if (!gaming && !(profile == "Ahorro de recursos"))
+		if (!gaming && !PerformanceOptions.IsEfficiencyProfile(profile))
 		{
 			return result;
 		}

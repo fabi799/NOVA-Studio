@@ -17,6 +17,8 @@
     <PackageReference Include="MSTest.TestFramework" Version="3.9.3" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\NOVA.Core\NOVA.Core.csproj" />
+    <ProjectReference Include="..\..\src\NOVA.Rendering\NOVA.Rendering.csproj" />
     <ProjectReference Include="..\..\src\NOVA.Studio\NOVA.Studio.csproj" />
   </ItemGroup>
 </Project>

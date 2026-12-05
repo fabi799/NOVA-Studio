@@ -217,8 +217,17 @@ public static class SafeFiles
 		}
 		if (text == ".gif")
 		{
-			GifFrames.CheckBudget(bitmapFrame.PixelWidth, bitmapFrame.PixelHeight, bitmapDecoder.Frames.Count);
+			CheckGifBudget(bitmapFrame.PixelWidth, bitmapFrame.PixelHeight, bitmapDecoder.Frames.Count);
 		}
 		bitmapFrame.CopyPixels(new Int32Rect(0, 0, 1, 1), new byte[16], 16, 0);
+	}
+
+	public static void CheckGifBudget(int width, int height, int count)
+	{
+		double num = Math.Min(1.0, 640.0 / (double)Math.Max(width, height));
+		if (count < 1 || count > 600 || (long)Math.Max(1, (int)((double)width * num)) * (long)Math.Max(1, (int)((double)height * num)) * count > 8000000)
+		{
+			throw new InvalidDataException("GIF demasiado grande: máximo 600 fotogramas y 8 millones de píxeles decodificados. Reduce su tamaño o duración.");
+		}
 	}
 }

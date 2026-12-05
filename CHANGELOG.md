@@ -4,6 +4,12 @@ Todos los cambios relevantes de este proyecto se documentan aquí siguiendo form
 
 ## [5.0.0-dev] — En desarrollo (rama `develop`)
 
+### Fase 2 — Refactorización modular (`refactor/v5-modular-architecture`)
+- Dividida la solución en módulos desacoplados sin dependencias circulares: `src/NOVA.Core` (Modelos, Storage, Protocol, Hardware, System, Templates), `src/NOVA.Rendering` (Renderer, GifFrames, EditorSurface, AlignmentGuides, LayerCommands) y `src/NOVA.Studio` (UI + Runtime).
+- Extraídos `AppRuntime` y `TrayController` para desacoplar el ciclo de vida de sensores, dispositivo, renderer y bandeja del sistema respecto a `MainWindow`.
+- Añadido soporte transparente para nombres de perfil v5 (`Eficiencia` / `Fluidez`) conservando compatibilidad con v4 (`Ahorro de recursos` / `Máxima fluidez`).
+- Verificado con compilación limpia (`0 errores, 0 advertencias`) y `17/17` pruebas MSTest aprobadas.
+
 ### Fase 1 — Estabilidad base y separación de pruebas (`fix/v5-baseline-stability`)
 - Creado proyecto independiente `tests/NOVA.Studio.Tests` (MSTest sobre Microsoft.Testing.Platform) migrando las comprobaciones de `Checks`, `V2Checks` y `QaChecks`, eliminando código y flags de QA (`--selftest`, `--v2-checks`, `--v3-checks`, `--qa-*`) de `NOVA.Studio`.
 - Corregido `Startup.Scheduled(false)` para capturar también `FileNotFoundException` cuando la tarea programada no existe.
