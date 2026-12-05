@@ -4,6 +4,19 @@ Todos los cambios relevantes de este proyecto se documentan aquí siguiendo form
 
 ## [5.0.0-dev] — En desarrollo (rama `develop`)
 
+### Fase 1 — Estabilidad base y separación de pruebas (`fix/v5-baseline-stability`)
+- Creado proyecto independiente `tests/NOVA.Studio.Tests` (MSTest sobre Microsoft.Testing.Platform) migrando las comprobaciones de `Checks`, `V2Checks` y `QaChecks`, eliminando código y flags de QA (`--selftest`, `--v2-checks`, `--v3-checks`, `--qa-*`) de `NOVA.Studio`.
+- Corregido `Startup.Scheduled(false)` para capturar también `FileNotFoundException` cuando la tarea programada no existe.
+- Corregida pérdida permanente de ETW en `PresentCapture.Read()` usando seguimiento incremental (`lastEventsLost`) con reseteo y recuperación automática.
+- Corregido orden en `MainWindow.OnClosing` para guardar antes de liberar recursos/eventos del sistema al cancelar el cierre.
+- Añadida expiración automática (TTL) y descarte manual en `SafeFiles.Notices`.
+- Corregida colisión en `Renderer.DrawText` diferenciando `Icon` vs `Text` en clave de caché.
+- Evitada la creación de carpetas `migration-backup-*` vacías en `Deployment.Configure`.
+- Eliminada la creación duplicada del `ContextMenuStrip` antes de `ConfigureTray()`.
+- Corregido formato de `uptime` >24 h en `UpdateDiagnostics`.
+- Bloqueados nombres reservados de dispositivos Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`9`, `LPT1`–`9`) en `Store.Resolve`.
+- Verificado con `16/16` pruebas MSTest aprobadas.
+
 ### Fase 0 — Recuperación de base, repositorio y línea base
 - Reconstruido el proyecto compilable `NOVA.Studio` (`net10.0-windows7.0`, `x64`) desde `NOVA.Studio.dll` v4.0.0 sin modificaciones funcionales y etiquetado como `v4.0.0-baseline` en `main` (`b6b25c8`).
 - Endurecido `.gitignore` para excluir binarios personales, carpetas `data/`, perfiles `.nova`, credenciales y artefactos temporales.

@@ -2,8 +2,8 @@
 
 | Fase | Rama | Alcance principal | Estado |
 | --- | --- | --- | --- |
-| **Fase 0** | `main` / `develop` | Recuperación v4.0.0, benchmarks iniciales, repo privado GitHub y documentación viva | En curso (cierre documental) |
-| **Fase 1** | `fix/v5-baseline-stability` | Separación de tests (`NOVA.Studio.Tests`) y corrección de los 9 bugs confirmados | Pendiente |
+| **Fase 0** | `main` / `develop` | Recuperación v4.0.0, benchmarks iniciales, repo privado GitHub y documentación viva | Completada |
+| **Fase 1** | `fix/v5-baseline-stability` | Separación de tests (`NOVA.Studio.Tests`) y corrección de los 9 bugs confirmados | Completada |
 | **Fase 2** | `refactor/v5-modular-architecture` | Separación modular (`NOVA.Core`, `NOVA.Rendering`, `NOVA.Studio`) y extracción de `AppRuntime` | Pendiente |
 | **Fase 3** | `feature/simulation-engine` | Simulador completo (`VirtualScreenPort`, `SimulatedSensorSource`, comparador pixel-exacto) | Pendiente |
 | **Fase 4** | `feature/design-system-shell` | Sistema de diseño Dark/Light, tokens XAML y shell principal de navegación | Pendiente |

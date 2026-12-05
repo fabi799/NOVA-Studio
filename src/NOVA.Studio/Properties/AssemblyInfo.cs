@@ -13,3 +13,5 @@ using System.Runtime.Versioning;
 [assembly: TargetPlatform("Windows7.0")]
 [assembly: SupportedOSPlatform("Windows7.0")]
 [assembly: AssemblyVersion("4.0.0.0")]
+[assembly: InternalsVisibleTo("NOVA.Studio.Tests")]
+[assembly: InternalsVisibleTo("NOVA.Studio.Benchmarks")]

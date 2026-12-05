@@ -16,15 +16,51 @@ public static class SafeFiles
 
 	private static readonly ConcurrentDictionary<string, bool> recovered = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
+	public sealed record NoticeEntry(string Message, DateTime UtcExpiresAt);
+
 	public static readonly ConcurrentQueue<string> Notices = new ConcurrentQueue<string>();
 
+	private static readonly ConcurrentQueue<NoticeEntry> TimedNotices = new ConcurrentQueue<NoticeEntry>();
+
 	public static void Notice(string message)
+	{
+		Notice(message, TimeSpan.FromSeconds(12));
+	}
+
+	public static void Notice(string message, TimeSpan ttl)
 	{
 		Notices.Enqueue(message);
 		while (Notices.Count > 16)
 		{
 			Notices.TryDequeue(out string _);
 		}
+		TimedNotices.Enqueue(new NoticeEntry(message, DateTime.UtcNow.Add(ttl)));
+		while (TimedNotices.Count > 16)
+		{
+			TimedNotices.TryDequeue(out NoticeEntry _);
+		}
+	}
+
+	public static bool ActiveNotice(out string message)
+	{
+		DateTime now = DateTime.UtcNow;
+		while (TimedNotices.TryPeek(out NoticeEntry entry))
+		{
+			if (entry.UtcExpiresAt > now)
+			{
+				message = entry.Message;
+				return true;
+			}
+			TimedNotices.TryDequeue(out NoticeEntry _);
+		}
+		message = "";
+		return false;
+	}
+
+	public static void DismissNotice()
+	{
+		TimedNotices.TryDequeue(out NoticeEntry _);
+		Notices.TryDequeue(out string _);
 	}
 
 	public static void Atomic(string path, string text)

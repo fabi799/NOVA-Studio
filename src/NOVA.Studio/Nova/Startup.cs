@@ -20,6 +20,11 @@ public static class Startup
 		}
 	}
 
+	internal static bool IsTaskMissingException(Exception ex)
+	{
+		return ex is FileNotFoundException || (ex is COMException com && com.HResult == -2147024894);
+	}
+
 	public static int Scheduled(bool enable)
 	{
 		try
@@ -33,7 +38,7 @@ public static class Startup
 				{
 					folder.DeleteTask("NOVA Studio", 0);
 				}
-				catch (COMException ex) when (ex.HResult == -2147024894)
+				catch (Exception ex) when (IsTaskMissingException(ex))
 				{
 					Trace.TraceInformation("NOVA: la tarea no existía.");
 				}

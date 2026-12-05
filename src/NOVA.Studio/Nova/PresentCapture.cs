@@ -32,6 +32,8 @@ public sealed class PresentCapture : IDisposable
 
 	private int pid;
 
+	private int lastEventsLost;
+
 	private long retryAfter;
 
 	public string Status = "Inactivo";
@@ -248,17 +250,42 @@ public sealed class PresentCapture : IDisposable
 				{
 					value.Dequeue();
 				}
+				if (Status.StartsWith("ETW: eventos perdidos", StringComparison.Ordinal))
+				{
+					Status = "ETW activo · presentaciones DXGI/D3D9";
+				}
 			}
 		}
+	}
+
+	private void ResetBuffers()
+	{
+		lock (gate)
+		{
+			timestamps.Clear();
+			arrivals.Clear();
+			pending.Clear();
+		}
+	}
+
+	internal bool HandleLostEventsIfAny(int currentLost)
+	{
+		if (currentLost > lastEventsLost)
+		{
+			lastEventsLost = currentLost;
+			Status = "ETW: eventos perdidos; recuperando lectura";
+			ResetBuffers();
+			return true;
+		}
+		return false;
 	}
 
 	public (double? fps, double? ms) Read()
 	{
 		lock (lifecycle)
 		{
-			if (session != null && session.EventsLost > 0)
+			if (session != null && HandleLostEventsIfAny(session.EventsLost))
 			{
-				Status = "ETW: eventos perdidos; lectura no válida";
 				return (fps: null, ms: null);
 			}
 		}

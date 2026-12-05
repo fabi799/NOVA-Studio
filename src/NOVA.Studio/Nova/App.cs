@@ -24,21 +24,6 @@ public static class App
 			NativeLoader.Secure();
 			System.Windows.Forms.Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
 			Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-			int num = Array.IndexOf(args, "--qa-root");
-			if (num < 0 && args.Any((string a) => new ReadOnlySpan<string>(new string[9] { "--audit", "--ui-test", "--stability", "--usb-cycle", "--background-benchmark", "--qa-ui", "--qa-performance", "--endurance", "--qa-physical" }).Contains(a)))
-			{
-				throw new ArgumentException("Las pruebas que cambian diseños requieren --qa-root con una carpeta independiente. Tus proyectos no se han modificado.");
-			}
-			if (num >= 0)
-			{
-				if (num + 1 >= args.Length)
-				{
-					throw new ArgumentException("Falta la carpeta de pruebas.");
-				}
-				Store.Root = Path.GetFullPath(args[num + 1]);
-				RuntimeState.Testing = true;
-				RuntimeState.PhysicalTest = args.Contains("--qa-physical");
-			}
 			Store.Init();
 			if (args.Contains("--install-config"))
 			{
@@ -54,31 +39,7 @@ public static class App
 			{
 				return Startup.Scheduled(enable: false);
 			}
-			if (args.Contains("--v3-checks"))
-			{
-				return QaChecks.Run();
-			}
-			if (args.Contains("--v2-checks"))
-			{
-				return V2Checks.Run();
-			}
-			if (args.Contains("--selftest"))
-			{
-				return Checks.Run();
-			}
-			if (args.Contains("--device-test"))
-			{
-				return Checks.DeviceTest();
-			}
-			if (args.Contains("--probe"))
-			{
-				return Checks.Probe();
-			}
-			if (args.Contains("--benchmark"))
-			{
-				return Checks.Benchmark(args);
-			}
-			string text = (RuntimeState.InstanceSuffix = (RuntimeState.Testing ? ("-QA-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Store.Root))).Substring(0, 16)) : ""));
+			string text = (RuntimeState.InstanceSuffix = "");
 			bool createdNew;
 			using Mutex mutex = new Mutex(initiallyOwned: true, "Local\\NOVA-Studio-Desktop" + text, out createdNew);
 			if (!createdNew)
@@ -146,69 +107,6 @@ public static class App
 			{
 				window.ShowInTaskbar = false;
 				window.Opacity = 0.0;
-			}
-			if (args.Contains("--background-benchmark"))
-			{
-				window.Loaded += async (object s, RoutedEventArgs e4) =>
-				{
-					await window.TestBackground();
-				};
-			}
-			if (args.Contains("--audit"))
-			{
-				window.Loaded += async (object s, RoutedEventArgs e4) =>
-				{
-					await window.AuditSuite();
-				};
-			}
-			if (args.Contains("--stability"))
-			{
-				window.Loaded += async (object s, RoutedEventArgs e4) =>
-				{
-					await window.StabilityRun();
-				};
-			}
-			if (args.Contains("--usb-cycle"))
-			{
-				window.Loaded += async (object s, RoutedEventArgs e4) =>
-				{
-					await window.UsbCycleTest();
-				};
-			}
-			if (args.Contains("--startup-check"))
-			{
-				window.Loaded += async (object s, RoutedEventArgs e4) =>
-				{
-					await window.VerifyStartup();
-				};
-			}
-			if (args.Contains("--ui-test"))
-			{
-				window.Loaded += async (object s, RoutedEventArgs e4) =>
-				{
-					await window.TestUi();
-				};
-			}
-			if (args.Contains("--qa-ui"))
-			{
-				window.Loaded += async (object s, RoutedEventArgs e4) =>
-				{
-					await window.QaUi();
-				};
-			}
-			if (args.Contains("--qa-performance"))
-			{
-				window.Loaded += async (object s, RoutedEventArgs e4) =>
-				{
-					await window.QaPerformance();
-				};
-			}
-			if (args.Contains("--endurance"))
-			{
-				window.Loaded += async (object s, RoutedEventArgs e4) =>
-				{
-					await window.Endurance(args);
-				};
 			}
 			try
 			{

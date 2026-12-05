@@ -511,10 +511,11 @@ public sealed class Renderer
 
 	private void DrawText(DrawingContext dc, string s, Layer l, Brush brush)
 	{
-		string key = s + "|" + l.Font + "|" + l.FontSize + "|" + brush?.ToString() + "|" + l.Width;
+		bool isIcon = l.Kind == "Icon";
+		string key = s + "|" + l.Font + "|" + l.FontSize + "|" + brush?.ToString() + "|" + l.Width + "|" + (isIcon ? "1" : "0");
 		if (!texts.TryGetValue(key, out FormattedText value))
 		{
-			value = new FormattedText(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface((l.Kind == "Icon") ? "Segoe Fluent Icons" : l.Font), Math.Clamp(l.FontSize, 1.0, 512.0), brush, 1.0)
+			value = new FormattedText(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(isIcon ? "Segoe Fluent Icons" : l.Font), Math.Clamp(l.FontSize, 1.0, 512.0), brush, 1.0)
 			{
 				MaxTextWidth = Math.Max(1.0, l.Width),
 				Trimming = TextTrimming.CharacterEllipsis
