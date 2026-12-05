@@ -4,6 +4,12 @@ Todos los cambios relevantes de este proyecto se documentan aquí siguiendo form
 
 ## [5.0.0-dev] — En desarrollo (rama `develop`)
 
+### Fase 3 — Motor de simulación y verificación de protocolo (`feature/simulation-engine`)
+- Implementado `VirtualScreenPort : IScreenPort` capaz de decodificar comandos reales Turing Smart Screen (`108`, `109`, `110`, `121`, `197`), reconstruir el framebuffer RGB565 completo o diferencial, registrar paquetes USB y simular desconexiones, latencia y errores de escritura.
+- Implementado `SimulatedSensorSource` con 4 escenarios reproducibles (`Reposo`, `Gaming`, `Estrés`, `Animación`) integrados en `Sensors.ApplySimulatedReadings`.
+- Implementado `SimulationController` utilizando exactamente el mismo motor `Renderer` + `Device` + `Protocol` que el hardware físico, junto con verificador de paridad pixel a pixel (`CompareAgainstRenderedBgra`).
+- Añadida batería `SimulationTests` con `20/20` pruebas MSTest aprobadas (`[SIM]` + `[TEST]`).
+
 ### Fase 2 — Refactorización modular (`refactor/v5-modular-architecture`)
 - Dividida la solución en módulos desacoplados sin dependencias circulares: `src/NOVA.Core` (Modelos, Storage, Protocol, Hardware, System, Templates), `src/NOVA.Rendering` (Renderer, GifFrames, EditorSurface, AlignmentGuides, LayerCommands) y `src/NOVA.Studio` (UI + Runtime).
 - Extraídos `AppRuntime` y `TrayController` para desacoplar el ciclo de vida de sensores, dispositivo, renderer y bandeja del sistema respecto a `MainWindow`.
