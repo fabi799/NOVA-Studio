@@ -167,7 +167,7 @@ public partial class LibraryView : UserControl
         allItems = items;
         ApplyFilter();
 
-        // Generate asset thumbnails asynchronously off the UI thread with DecodePixelWidth=96
+        // Generate asset & project/template thumbnails asynchronously so Library opens immediately with real previews
         _ = Task.Run(() =>
         {
             foreach (LibraryItem item in items)
@@ -192,6 +192,25 @@ public partial class LibraryView : UserControl
                     catch
                     {
                     }
+                }
+                else if (item.Kind is "Project" or "Template")
+                {
+                    Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+                    {
+                        if (ct.IsCancellationRequested) return;
+                        try
+                        {
+                            Project? proj = item.TemplateProject ?? (File.Exists(item.FilePath) ? Store.Load(item.FilePath) : null);
+                            if (proj == null) return;
+                            Renderer thumbRenderer = new();
+                            RenderTargetBitmap rendered = thumbRenderer.Render(proj, host.Runtime.Sensors, reuse: false);
+                            rendered.Freeze();
+                            item.Thumbnail = rendered;
+                        }
+                        catch
+                        {
+                        }
+                    });
                 }
             }
         }, ct);

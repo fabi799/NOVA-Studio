@@ -583,6 +583,77 @@ public partial class MainWindow : Window
         }
     }
 
+    public async Task RunVisualAuditAsync(string outputDir)
+    {
+        Directory.CreateDirectory(outputDir);
+        try
+        {
+            Simulation.UseSimulatedSensors = true;
+            Simulation.SensorSource.Scenario = SimulationScenario.Gaming;
+            Simulation.TickSensors(Runtime.Sensors, 1.0);
+            Runtime.Project = Templates.Hardware("NOVA Studio 5.0 · Gaming", advanced: true);
+            editorView?.BindProject();
+            ForceRenderNow();
+            RunVirtualFrameVerification();
+
+            Sample sample = Runtime.AcquireDiagnosticMeter(false).Read();
+            homeView?.RefreshStats(sample);
+            diagnosticsView?.Update(sample);
+            sensorsView?.RefreshSensors();
+            deviceView?.RefreshSimulationTelemetry();
+            SyncShellFromRuntime();
+
+            // 1. Capture all 7 views at laptop resolution (1280x760, Dark)
+            Width = 1280;
+            Height = 760;
+            foreach (NavSection section in Enum.GetValues<NavSection>())
+            {
+                Shell.ActiveSection = section;
+                await Task.Delay(220);
+                UpdateLayout();
+                SaveWindowSnapshot(Path.Combine(outputDir, $"dark_1280_{section.ToString().ToLowerInvariant()}.png"));
+            }
+
+            // 2. Capture Editor & Device at desktop resolution (1600x960, Dark)
+            Width = 1600;
+            Height = 960;
+            Shell.ActiveSection = NavSection.Editor;
+            await Task.Delay(220);
+            UpdateLayout();
+            SaveWindowSnapshot(Path.Combine(outputDir, "dark_1600_editor.png"));
+
+            // 3. Capture Home & Editor in Light theme (1280x760)
+            Width = 1280;
+            Height = 760;
+            Runtime.Preferences.Light = true;
+            ThemeManager.ApplyTheme(Application.Current, true);
+            SyncShellFromRuntime();
+            Shell.ActiveSection = NavSection.Home;
+            await Task.Delay(220);
+            UpdateLayout();
+            SaveWindowSnapshot(Path.Combine(outputDir, "light_1280_home.png"));
+
+            Shell.ActiveSection = NavSection.Editor;
+            await Task.Delay(220);
+            UpdateLayout();
+            SaveWindowSnapshot(Path.Combine(outputDir, "light_1280_editor.png"));
+        }
+        finally
+        {
+            closing = true;
+            Close();
+        }
+    }
+
+    private void SaveWindowSnapshot(string path)
+    {
+        int w = Math.Max(1, (int)Math.Round(ActualWidth));
+        int h = Math.Max(1, (int)Math.Round(ActualHeight));
+        RenderTargetBitmap rtb = new(w, h, 96.0, 96.0, System.Windows.Media.PixelFormats.Pbgra32);
+        rtb.Render(this);
+        Renderer.Save(rtb, path);
+    }
+
     private void SafeExecute(Action action)
     {
         try

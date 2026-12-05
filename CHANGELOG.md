@@ -2,7 +2,17 @@
 
 Todos los cambios relevantes de este proyecto se documentan aquí siguiendo formato cronológico inverso.
 
-## [5.0.0-dev] — En desarrollo (rama `develop`)
+## [5.0.0-rc.1] — 2026-12-05 (rama `develop`, etiqueta `v5.0.0-rc.1`)
+
+### Fases 9 y 10 — Auditoría visual, pulido y Candidata a Lanzamiento (`feature/visual-qa-rc`)
+- Añadido modo `--audit-screenshots <dir>` que ejecuta la ventana WPF real en modo simulación, recorre las 7 vistas a `1280×760` (portátil), `1600×960` (escritorio) y tema claro, y guarda capturas PNG reales.
+- Inspeccionadas visualmente las 10 capturas y corregidos 4 defectos reales de contraste/presentación:
+  - Plantilla completa oscura/clara para `NovaComboBox` y `ComboBoxItem` (eliminando fondo blanco Aero en tema oscuro).
+  - Estilo oscuro/claro para `DataGridColumnHeader` (`NovaDataGridHeader`) en `SensorsView`.
+  - Alineación derecha de botones `Abrir` en `HomeView.RecentList`.
+  - Generación asíncrona de miniaturas reales para proyectos y plantillas en `LibraryView`.
+- Re-verificadas las capturas corregidas, compilación completa de los 5 proyectos (`0 errores, 0 advertencias`) y `29/29` pruebas MSTest aprobadas.
+- Etiquetada versión candidata `v5.0.0-rc.1` en `develop` a la espera de validación física con la minipantalla USB en el PC de sobremesa ([HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md)).
 
 ### Fase 8 — CI/CD, Instalador portable, Reducción Self-Contained y Actualizaciones (`feature/ci-installer-updates`)
 - Implementado `UpdateService` para GitHub Releases con separación de canales (`Stable` vs `Experimental`), verificación SHA-256 en tiempo constante (`SHA256SUMS.txt`), descarga atómica `.tmp` con respaldo y **cero tokens embebidos**.
