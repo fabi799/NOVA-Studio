@@ -52,9 +52,21 @@ jobs:
           }
           Set-Content -Path release_assets\SHA256SUMS.txt -Value $sums -Encoding ASCII
 
-      - name: Publish GitHub Release
+      - name: Publish GitHub Release (private source repo)
         uses: softprops/action-gh-release@v2
         with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: release_assets/*
+
+      - name: Mirror verified binary release to public NOVA-Studio-Releases repo (no source code)
+        if: ${{ secrets.RELEASES_REPO_TOKEN != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: fabi799/NOVA-Studio-Releases
+          token: ${{ secrets.RELEASES_REPO_TOKEN }}
+          tag_name: ${{ github.ref_name }}
+          name: NOVA Studio ${{ github.ref_name }}
           prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: true
           files: release_assets/*

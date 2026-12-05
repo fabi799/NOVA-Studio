@@ -2,7 +2,14 @@
 
 Todos los cambios relevantes de este proyecto se documentan aquí siguiendo formato cronológico inverso.
 
-## [5.0.0-rc.1] — 2026-12-05 (rama `develop`, etiqueta `v5.0.0-rc.1`)
+## [5.0.0-rc.1] — 2026-12-05 (rama `develop`)
+
+### Actualizaciones públicas (Opción 2) y controles completos de privilegios (`feature/public-releases-updater`)
+- Creado repositorio público solo de binarios `fabi799/NOVA-Studio-Releases` manteniendo el código fuente privado en `fabi799/NOVA-Studio`.
+- Apuntado `UpdateService.DefaultReleasesApiUrl` a `NOVA-Studio-Releases` y añadido flujo completo `PrepareAndDownloadUpdateAsync` (respaldo previo + descarga de `SHA256SUMS.txt` + verificación en tiempo constante + lanzamiento seguro del instalador).
+- Expuestos en `SettingsView` los controles de canal (`Estable`/`Experimental`), botón de descarga verificada por SHA-256, `Startup.RegisterElevated`, botón **Reiniciar con privilegios de administrador**, botón **Instalar controlador CPU (PawnIO verificado SHA-256)**, `StartupDelay`, `BandDiff` y **Restaurar último respaldo**.
+- Actualizado `.github/workflows/release.yml` para replicar los binarios verificados (`Setup.exe`, portable `.zip`, `SHA256SUMS.txt`) a `fabi799/NOVA-Studio-Releases` mediante `secrets.RELEASES_REPO_TOKEN`.
+- Verificado con `0 errores, 0 advertencias` y `30/30` pruebas MSTest aprobadas.
 
 ### Fases 9 y 10 — Auditoría visual, pulido y Candidata a Lanzamiento (`feature/visual-qa-rc`)
 - Añadido modo `--audit-screenshots <dir>` que ejecuta la ventana WPF real en modo simulación, recorre las 7 vistas a `1280×760` (portátil), `1600×960` (escritorio) y tema claro, y guarda capturas PNG reales.

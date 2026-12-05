@@ -32,7 +32,7 @@ public sealed record UpdateReleaseInfo(
 /// </summary>
 public static class UpdateService
 {
-    public const string DefaultReleasesApiUrl = "https://api.github.com/repos/fabi799/NOVA-Studio/releases";
+    public const string DefaultReleasesApiUrl = "https://api.github.com/repos/fabi799/NOVA-Studio-Releases/releases";
 
     public static async Task<UpdateReleaseInfo?> CheckForUpdatesAsync(
         Version currentVersion,
@@ -196,6 +196,47 @@ public static class UpdateService
                 File.Delete(tmp);
             }
         }
+    }
+
+    public static async Task<string> FetchSha256Async(
+        string checksumAssetUrl,
+        string assetName,
+        string? runtimeToken = null,
+        CancellationToken ct = default)
+    {
+        using HttpClient client = CreateClient(runtimeToken);
+        using HttpResponseMessage response = await client.GetAsync(checksumAssetUrl, ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        string content = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        string? hash = ParseSha256ForAsset(content, assetName);
+        if (string.IsNullOrEmpty(hash))
+        {
+            throw new InvalidDataException($"No se encontró la suma SHA-256 para '{assetName}' en SHA256SUMS.txt.");
+        }
+        return hash;
+    }
+
+    public static async Task<(string DownloadedPath, string BackupDirectory)> PrepareAndDownloadUpdateAsync(
+        UpdateReleaseInfo release,
+        string dataRoot,
+        string? runtimeToken = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(release.DownloadUrl) || string.IsNullOrWhiteSpace(release.AssetName))
+        {
+            throw new InvalidDataException("La release no incluye un archivo descargable válido.");
+        }
+        if (string.IsNullOrWhiteSpace(release.ChecksumAssetUrl))
+        {
+            throw new InvalidDataException("La release no incluye SHA256SUMS.txt; actualización cancelada por seguridad.");
+        }
+
+        string expectedSha = await FetchSha256Async(release.ChecksumAssetUrl, release.AssetName, runtimeToken, ct).ConfigureAwait(false);
+        string backupDir = MigrationService.CreateBackup(dataRoot, "pre-update");
+        string safeName = Path.GetFileName(release.AssetName);
+        string dest = Path.Combine(dataRoot, "updates", safeName);
+        string verifiedPath = await DownloadAndVerifyAsync(release.DownloadUrl, expectedSha, dest, runtimeToken, ct).ConfigureAwait(false);
+        return (verifiedPath, backupDir);
     }
 
     private static HttpClient CreateClient(string? runtimeToken)

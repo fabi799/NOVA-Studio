@@ -41,6 +41,14 @@ dotnet run --project benchmarks/NOVA.Studio.Benchmarks/NOVA.Studio.Benchmarks.cs
 - `benchmarks/NOVA.Studio.Benchmarks/`: banco reproducible de métricas de rendimiento.
 - `installer/`: recursos de empaquetado (`licenses/`, `prerequisites/`, `NOVA.Studio.iss`).
 
+## Actualizaciones automáticas con código fuente privado
+
+- **Código fuente privado:** `https://github.com/fabi799/NOVA-Studio`
+- **Distribución pública de binarios (sin código fuente):** `https://github.com/fabi799/NOVA-Studio-Releases`
+
+`UpdateService` consulta las releases públicas de `NOVA-Studio-Releases` sin incrustar ningún token en la app, valida siempre `SHA256SUMS.txt` y crea una copia de seguridad previa (`backups/pre-update-*`).  
+Para que GitHub Actions publique automáticamente los binarios al crear una etiqueta `v*`, añade un secreto `RELEASES_REPO_TOKEN` (Fine-Grained PAT con permiso `Contents: Read and write` únicamente sobre `NOVA-Studio-Releases`) en *Settings → Secrets and variables → Actions* de `NOVA-Studio`.
+
 ## Continuidad y validación física
 
 - Consulta [HANDOFF.md](HANDOFF.md) antes de continuar el trabajo desde otro equipo.

@@ -2,9 +2,11 @@
 
 - **Última actualización:** 2026-12-05
 - **Equipo actual:** Portátil de desarrollo (Windows NT 10.0.26300.0 x64, .NET 10.0.404, sin pantalla USB física)
-- **Repositorio remoto:** `https://github.com/fabi799/NOVA-Studio` (privado)
+- **Repositorio remoto (código privado):** `https://github.com/fabi799/NOVA-Studio`
+- **Repositorio de binarios públicos (actualizaciones sin token):** `https://github.com/fabi799/NOVA-Studio-Releases`
 - **Rama actual:** `develop`
 - **Etiquetas publicadas:** `v4.0.0-baseline` (en `main`), `v5.0.0-rc.1` (en `develop`)
+- **Pruebas verificadas:** `30/30` MSTest passing (`0 errores, 0 advertencias`)
 - **Estado de fases:**
   - **Fases 0–10:** Completadas y fusionadas en `develop` (`v5.0.0-rc.1`).
   - **Siguiente paso en el PC de sobremesa (con pantalla física):**
