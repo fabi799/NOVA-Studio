@@ -9,6 +9,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\NOVA.Core\NOVA.Core.csproj" />
+    <ProjectReference Include="..\..\src\NOVA.Rendering\NOVA.Rendering.csproj" />
     <ProjectReference Include="..\..\src\NOVA.Studio\NOVA.Studio.csproj" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,154 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading.Tasks;
+
+namespace Nova;
+
+/// <summary>
+/// Owns core application runtime state, hardware sensors, renderer, device pipeline, and recovery persistence.
+/// </summary>
+public sealed class AppRuntime : IAsyncDisposable, IDisposable
+{
+    private readonly object meterGate = new();
+    private ProcessMeter? diagnosticMeter;
+    private bool disposed;
+
+    public Preferences Preferences { get; private set; }
+    public PerformanceOptions Options => RuntimeState.Options;
+    public Project Project { get; set; }
+    public string CurrentProjectPath { get; set; } = "";
+    public bool Dirty { get; set; }
+    public Sensors Sensors { get; }
+    public Renderer Renderer { get; }
+    public History History { get; }
+    public Device Device { get; private set; }
+    public Stopwatch Uptime { get; } = Stopwatch.StartNew();
+
+    public AppRuntime(Func<string, IScreenPort>? portFactory = null, Func<string?>? portDetector = null, bool startSensors = true)
+    {
+        Preferences = Configuration.Preferences();
+        if (RuntimeState.Testing)
+        {
+            Preferences.Simulation = !RuntimeState.PhysicalTest;
+        }
+        if (LaunchPolicy.IsStartup(Environment.GetCommandLineArgs()) && !RuntimeState.Options.AutoConnect)
+        {
+            Preferences.Simulation = true;
+        }
+
+        Project = LoadInitialProject();
+        Sensors = new Sensors { Interval = Preferences.SensorMs };
+        if (startSensors)
+        {
+            Sensors.Start(Preferences.Motherboard);
+        }
+
+        Renderer = new Renderer();
+        History = new History();
+        Device = new Device(Preferences, portFactory, portDetector);
+    }
+
+    private static Project LoadInitialProject()
+    {
+        try
+        {
+            string autosave = Path.Combine(Store.Root, "autosave.json");
+            if (File.Exists(autosave) && RuntimeState.Options.RestoreDesign)
+            {
+                try
+                {
+                    return Store.Load(autosave);
+                }
+                catch
+                {
+                    if (File.Exists(autosave + ".bak"))
+                    {
+                        return Store.Load(autosave + ".bak");
+                    }
+                    throw;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Store.Log(ex);
+        }
+        return Templates.Hardware("Mi pantalla");
+    }
+
+    public ProcessMeter AcquireDiagnosticMeter(bool enableGpuCounters)
+    {
+        lock (meterGate)
+        {
+            if (diagnosticMeter == null)
+            {
+                diagnosticMeter = new ProcessMeter(enableGpuCounters);
+            }
+            return diagnosticMeter;
+        }
+    }
+
+    public void ResetDiagnosticMeter()
+    {
+        lock (meterGate)
+        {
+            diagnosticMeter?.Dispose();
+            diagnosticMeter = null;
+        }
+    }
+
+    public void SaveRecovery()
+    {
+        Store.Save(Project, Path.Combine(Store.Root, "autosave.json"));
+    }
+
+    public void SavePreferences()
+    {
+        Configuration.Normalize(Preferences);
+        Sensors.Interval = Preferences.SensorMs;
+        Store.Atomic(Path.Combine(Store.Root, "settings.json"), Store.Serialize(Preferences));
+        Device.Notify();
+    }
+
+    public void SavePerformance()
+    {
+        Configuration.Normalize(RuntimeState.Options);
+        RuntimeState.PublishOptions();
+        Sensors.RefreshIntervals();
+        Store.Atomic(Path.Combine(Store.Root, "performance.json"), Store.Serialize(RuntimeState.Options));
+        EnvironmentPolicy.Priority();
+        Device.Notify();
+    }
+
+    public void Dispose()
+    {
+        if (disposed)
+        {
+            return;
+        }
+        disposed = true;
+        lock (meterGate)
+        {
+            diagnosticMeter?.Dispose();
+            diagnosticMeter = null;
+        }
+        Device.Dispose();
+        Sensors.Dispose();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (disposed)
+        {
+            return;
+        }
+        disposed = true;
+        lock (meterGate)
+        {
+            diagnosticMeter?.Dispose();
+            diagnosticMeter = null;
+        }
+        await Task.WhenAll(Task.Run(Device.Dispose), Task.Run(Sensors.Dispose)).ConfigureAwait(false);
+    }
+}

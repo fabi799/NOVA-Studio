@@ -7,8 +7,9 @@
 - **Tag base v4.0.0:** `v4.0.0-baseline` en `main` (`b6b25c8`)
 - **Estado de fases:**
   - **Fase 0:** Completada (`v4.0.0-baseline` + `BENCHMARKS.md` + repo `NOVA-Studio` + 12 docs).
-  - **Fase 1:** Completada en `fix/v5-baseline-stability` y fusionada en `develop` (9 bugs confirmados resueltos, pruebas separadas en `tests/NOVA.Studio.Tests`, `16/16` tests passing).
-  - **Siguiente paso inmediato:** Iniciar **Fase 2** (`git checkout -b refactor/v5-modular-architecture develop`): separar `src/NOVA.Core`, `src/NOVA.Rendering` y `src/NOVA.Studio` (con `AppRuntime` fuera de `MainWindow`).
+  - **Fase 1:** Completada en `fix/v5-baseline-stability` y fusionada en `develop` (9 bugs confirmados resueltos, pruebas separadas en `tests/NOVA.Studio.Tests`).
+  - **Fase 2:** Completada en `refactor/v5-modular-architecture` y fusionada en `develop` (`NOVA.Core`, `NOVA.Rendering`, `NOVA.Studio`, `AppRuntime`, `TrayController`; `17/17` tests passing).
+  - **Siguiente paso inmediato:** Iniciar **Fase 3** (`git checkout -b feature/simulation-engine develop`): implementar `VirtualScreenPort`, `SimulatedSensorSource`, `SimulationController` y pruebas de reconstrucción de framebuffer pixel a pixel.
 
 ## Comprobaciones ejecutadas en la última sesión
 

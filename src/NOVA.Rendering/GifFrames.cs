@@ -10,11 +10,7 @@ public static class GifFrames
 {
 	public static void CheckBudget(int width, int height, int count)
 	{
-		double num = Math.Min(1.0, 640.0 / (double)Math.Max(width, height));
-		if (count < 1 || count > 600 || (long)Math.Max(1, (int)((double)width * num)) * (long)Math.Max(1, (int)((double)height * num)) * count > 8000000)
-		{
-			throw new InvalidDataException("GIF demasiado grande: máximo 600 fotogramas y 8 millones de píxeles decodificados. Reduce su tamaño o duración.");
-		}
+		SafeFiles.CheckGifBudget(width, height, count);
 	}
 
 	public static (BitmapSource[] Frames, int[] Delays) Decode(string file)

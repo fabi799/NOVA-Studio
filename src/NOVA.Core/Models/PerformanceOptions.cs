@@ -75,12 +75,18 @@ public sealed class PerformanceOptions
 
 	public bool CaptureFps { get; set; } = true;
 
+	public static bool IsEfficiencyProfile(string profile)
+		=> profile == "Eficiencia" || profile == "Ahorro de recursos";
+
+	public static bool IsFluidityProfile(string profile)
+		=> profile == "Fluidez" || profile == "Máxima fluidez";
+
 	public int Interval(string id, string category, bool gaming)
 	{
 		int valueOrDefault = Individual.GetValueOrDefault(id, Intervals.GetValueOrDefault(category, 1000));
 		double num;
 		bool flag;
-		if (Profile == "Ahorro de recursos")
+		if (IsEfficiencyProfile(Profile))
 		{
 			switch (category)
 			{
@@ -97,7 +103,7 @@ public sealed class PerformanceOptions
 		}
 		else
 		{
-			flag = Profile == "Máxima fluidez";
+			flag = IsFluidityProfile(Profile);
 			if (flag)
 			{
 				bool flag2;
@@ -149,7 +155,7 @@ public sealed class PerformanceOptions
 
 	public int Fps(bool gaming)
 	{
-		int num = ((Profile == "Ahorro de recursos") ? 10 : AnimationFps);
+		int num = (IsEfficiencyProfile(Profile) ? 10 : AnimationFps);
 		return Math.Clamp(gaming ? Math.Min(num, GamingFps) : num, 1, 60);
 	}
 }
