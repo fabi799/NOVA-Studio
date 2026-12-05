@@ -88,6 +88,7 @@ public static class App
 			{
 				ShutdownMode = ShutdownMode.OnMainWindowClose
 			};
+			ThemeManager.Initialize(application, Configuration.Preferences().Light);
 			application.DispatcherUnhandledException += (object s, DispatcherUnhandledExceptionEventArgs e4) =>
 			{
 				Store.Log(e4.Exception);
