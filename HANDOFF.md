@@ -13,8 +13,9 @@
   - **Fase 4:** Completada en `feature/design-system-shell` y fusionada en `develop`.
   - **Fase 5:** Completada en `feature/studio-views-editor` y fusionada en `develop`.
   - **Fase 6:** Completada en `feature/performance-optimizations` y fusionada en `develop`.
-  - **Fase 7:** Completada en `feature/migrations-security` y fusionada en `develop` (`MigrationService` v1→v2 con backups reales y rollback, `Configuration.Normalize` v5, `MigrationAndSecurityTests`; `27/27` tests passing incluyendo SHA-256 de `PawnIO_setup.exe` y compatibilidad de solo lectura con el perfil real).
-  - **Siguiente paso inmediato:** Iniciar **Fase 8** (`git checkout -b feature/ci-installer-updates develop`): `UpdateService` (GitHub Releases + SHA-256 sin tokens embebidos), optimización self-contained v5.0.0, instalador portable `installer/NOVA.Studio.iss` y GitHub Actions (`ci.yml` + `release.yml`).
+  - **Fase 7:** Completada en `feature/migrations-security` y fusionada en `develop`.
+  - **Fase 8:** Completada en `feature/ci-installer-updates` y fusionada en `develop` (`UpdateService` con SHA-256 sin tokens, self-contained `190,00 → 161,14 MiB`, `installer/NOVA.Studio.iss` portable, GitHub Actions `ci.yml` + `release.yml`; `29/29` tests passing).
+  - **Siguiente paso inmediato:** Iniciar **Fases 9 y 10** (`git checkout -b feature/visual-qa-rc develop`): modo `--audit-screenshots <dir>`, inspección visual crítica de las 7 vistas, pulido final, actualización completa de docs y etiqueta `v5.0.0-rc.1`.
 
 ## Comprobaciones ejecutadas en la última sesión
 

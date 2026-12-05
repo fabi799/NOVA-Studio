@@ -10,6 +10,6 @@
 | **Fase 5** | `feature/studio-views-editor` | Nuevo Editor profesional de diseños y las 7 vistas completas en MVVM | Completada |
 | **Fase 6** | `feature/performance-optimizations` | Optimización extrema (idle, smoothing, ETW O(1), GIF `LockBits`, LRU, Biblioteca virtualizada, USB BandDiff + SIMD) | Completada |
 | **Fase 7** | `feature/migrations-security` | Migraciones versionadas v4→v5 con backup, compatibilidad de perfiles y auditoría de seguridad | Completada |
-| **Fase 8** | `feature/ci-installer-updates` | GitHub Actions CI/CD, reducción de tamaño self-contained, instalador portable y `UpdateService` | Pendiente |
+| **Fase 8** | `feature/ci-installer-updates` | GitHub Actions CI/CD, reducción de tamaño self-contained, instalador portable y `UpdateService` | Completada |
 | **Fase 9** | `feature/visual-qa-rc` | Capturas reales multi-resolución, auditoría visual crítica, pulido y pruebas de regresión | Pendiente |
 | **Fase 10** | `develop` (`v5.0.0-rc.1`) | Versión candidata v5.0 lista para validación final con hardware físico en PC de sobremesa | Pendiente |

@@ -123,8 +123,20 @@ public partial class SettingsView : UserControl
         Process.Start(new ProcessStartInfo("explorer.exe", Store.Root) { UseShellExecute = true });
     }
 
-    private void OnCheckUpdatesClick(object sender, RoutedEventArgs e)
+    private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e)
     {
-        UpdateStatusText.Text = "Comprobación conectada a GitHub Releases (se completará el motor seguro de descarga SHA-256 en Fase 8).";
+        UpdateStatusText.Text = "Consultando GitHub Releases...";
+        try
+        {
+            Version current = typeof(SettingsView).Assembly.GetName().Version ?? new Version(5, 0, 0);
+            UpdateReleaseInfo? release = await UpdateService.CheckForUpdatesAsync(current, ReleaseChannel.Stable);
+            UpdateStatusText.Text = release == null
+                ? $"NOVA Studio {current.Major}.{current.Minor}.{current.Build} está actualizado (canal estable)."
+                : $"Nueva versión disponible: {release.TagName} ({release.AssetName ?? "sin instalador adjunto"}).";
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText.Text = "No se pudo consultar GitHub Releases (repositorio privado sin token o sin red): " + ex.Message;
+        }
     }
 }

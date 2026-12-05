@@ -11,7 +11,7 @@
 7. ~~Menú de bandeja duplicado en `MainWindow..ctor`~~ → Eliminado el menú previo a `ConfigureTray()`.
 8. ~~Desbordamiento visual de uptime >24 h~~ → Corregido prefijo de días cuando `TotalDays >= 1`.
 9. ~~Nombres reservados Windows no bloqueados en `Store.Resolve`~~ → Bloqueados (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`9`, `LPT1`–`9`) `[TEST]`.
-10. **Instalador con ruta personal acoplada (`Setup.exe` v4.0.0):** Pendiente de sustituir mediante `installer/NOVA.Studio.iss` portable en **Fase 8**.
+10. ~~Instalador con ruta personal acoplada (`Setup.exe` v4.0.0)~~ → Sustituido por `installer/NOVA.Studio.iss` 100 % portable con rutas relativas (compilación verificable en GitHub Actions `windows-latest` o con Inno Setup 6 local).
 
 ## Limitaciones ambientales conocidas
 

@@ -4,6 +4,13 @@ Todos los cambios relevantes de este proyecto se documentan aquí siguiendo form
 
 ## [5.0.0-dev] — En desarrollo (rama `develop`)
 
+### Fase 8 — CI/CD, Instalador portable, Reducción Self-Contained y Actualizaciones (`feature/ci-installer-updates`)
+- Implementado `UpdateService` para GitHub Releases con separación de canales (`Stable` vs `Experimental`), verificación SHA-256 en tiempo constante (`SHA256SUMS.txt`), descarga atómica `.tmp` con respaldo y **cero tokens embebidos**.
+- Configurado `<SatelliteResourceLanguages>es</SatelliteResourceLanguages>` y recorte seguro post-publicación: despliegue self-contained reducido de `510 archivos / 190,00 MiB` (v4.0.0) a **`285 archivos / 161,14 MiB`** (**−28,86 MiB**, **−44,1 % archivos**).
+- Creado script portable `installer/NOVA.Studio.iss` sin rutas personales codificadas (cierra el último bug pendiente de v4.0.0).
+- Configurados flujos GitHub Actions `.github/workflows/ci.yml` (build, tests, portable ZIP e instalador Inno Setup) y `.github/workflows/release.yml` (releases con `SHA256SUMS.txt`).
+- Verificado con `0 errores, 0 advertencias` y `29/29` pruebas MSTest aprobadas.
+
 ### Fase 7 — Migraciones versionadas, compatibilidad y auditoría de seguridad (`feature/migrations-security`)
 - Implementado `MigrationService` (`schema.json` v1 → v2) con copia de seguridad real previa en `backups/`, migración sin pérdidas de perfiles v4 (`Ahorro de recursos` → `Eficiencia`, `Máxima fluidez` → `Fluidez`) y restauración segura (`RestoreBackup`).
 - Ampliada `Configuration.Normalize` para aceptar perfiles v5 (`Eficiencia`/`Fluidez`) junto con nombres v4 heredados.
