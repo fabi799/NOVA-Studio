@@ -1,16 +1,18 @@
 using System;
+using System.Buffers;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using Nova.Views;
 
 namespace Nova;
 
@@ -21,13 +23,34 @@ public partial class MainWindow : Window
     public ShellViewModel Shell { get; } = new();
 
     private readonly DispatcherTimer tickTimer = new();
+    private readonly Dictionary<NavSection, UIElement> views = new();
+    private HomeView? homeView;
+    private EditorView? editorView;
+    private LibraryView? libraryView;
+    private SensorsView? sensorsView;
+    private DeviceView? deviceView;
+    private SettingsView? settingsView;
+    private DiagnosticsView? diagnosticsView;
+
     private TrayController? tray;
+    private Device? virtualDevice;
     private EventWaitHandle? openSignal;
     private RegisteredWaitHandle? openRegistration;
     private bool closing;
     private bool resourcesReleased;
+    private bool intensiveDiagnostics;
+    private bool invalidateFrame = true;
+    private long renderedRevision = -1;
+    private long animationStamp = long.MinValue;
+    private long deviceGeneration = -1;
+    private string demandKey = "";
+    private readonly HashSet<string> usedSensors = new();
     private DateTime lastPolicyUtc;
     private DateTime lastAutosaveUtc;
+    private DateTime lastDiagUtc;
+    private DateTime lastSensorUiUtc;
+    private DateTime lastFrameUtc;
+    private RenderTargetBitmap? lastRenderedFrame;
 
     public MainWindow()
     {
@@ -41,6 +64,8 @@ public partial class MainWindow : Window
         }
 
         DataContext = Shell;
+        EnsureDefaultTemplatesSaved();
+        InitializeViews();
         SyncShellFromRuntime();
 
         Shell.SectionChanged += OnSectionChanged;
@@ -51,6 +76,131 @@ public partial class MainWindow : Window
         tickTimer.Interval = TimeSpan.FromMilliseconds(250);
         tickTimer.Tick += OnTick;
         tickTimer.Start();
+        ForceRenderNow();
+    }
+
+    private static void EnsureDefaultTemplatesSaved()
+    {
+        try
+        {
+            if (Directory.Exists(Store.Projects) && Directory.GetFiles(Store.Projects, "*.json").Length == 0)
+            {
+                foreach (Project tpl in Templates.All())
+                {
+                    string safe = string.Concat(tpl.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+                    Store.Save(tpl, Path.Combine(Store.Projects, safe + ".json"));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Store.Log(ex);
+        }
+    }
+
+    private void InitializeViews()
+    {
+        homeView = new HomeView(this);
+        editorView = new EditorView(this);
+        libraryView = new LibraryView(this);
+        sensorsView = new SensorsView(this);
+        deviceView = new DeviceView(this);
+        settingsView = new SettingsView(this);
+        diagnosticsView = new DiagnosticsView(this);
+
+        views[NavSection.Home] = homeView;
+        views[NavSection.Editor] = editorView;
+        views[NavSection.Library] = libraryView;
+        views[NavSection.Sensors] = sensorsView;
+        views[NavSection.Device] = deviceView;
+        views[NavSection.Settings] = settingsView;
+        views[NavSection.Diagnostics] = diagnosticsView;
+    }
+
+    public void NotifyStateChanged()
+    {
+        SyncShellFromRuntime();
+        homeView?.RefreshStats(null);
+        deviceView?.LoadFromRuntime();
+    }
+
+    public void ForceRenderNow()
+    {
+        invalidateFrame = true;
+        RenderFrame(force: true);
+    }
+
+    public void OpenProjectFile(string path)
+    {
+        SafeExecute(() =>
+        {
+            Project loaded = Store.Load(path);
+            OpenProjectObject(loaded, path);
+        });
+    }
+
+    public void OpenProjectObject(Project proj, string path)
+    {
+        Runtime.SaveRecovery();
+        Runtime.Project = proj;
+        Runtime.CurrentProjectPath = path;
+        Runtime.History.Clear();
+        Runtime.Dirty = false;
+        demandKey = "";
+        editorView?.BindProject();
+        ForceRenderNow();
+        homeView?.RefreshRecent();
+        Shell.ActiveSection = NavSection.Editor;
+        SyncShellFromRuntime();
+    }
+
+    public void AddSensorLayerToActiveProject(string sensorId, string name, string unit)
+    {
+        Runtime.History.Push(Runtime.Project);
+        Runtime.Project.Layers.Add(new Layer
+        {
+            Name = name,
+            Kind = "Sensor",
+            Sensor = sensorId,
+            Unit = unit,
+            X = 24,
+            Y = 24,
+            Width = 180,
+            Height = 36,
+            FontSize = 22
+        });
+        Runtime.Dirty = true;
+        demandKey = "";
+        editorView?.BindProject();
+        ForceRenderNow();
+        SafeFiles.Notice($"Sensor '{name}' añadido al diseño.", TimeSpan.FromSeconds(4));
+        SyncShellFromRuntime();
+    }
+
+    public void SetIntensiveDiagnostics(bool enable)
+    {
+        if (intensiveDiagnostics == enable)
+        {
+            return;
+        }
+        intensiveDiagnostics = enable;
+        Runtime.ResetDiagnosticMeter();
+    }
+
+    public DiffComparisonResult RunVirtualFrameVerification()
+    {
+        virtualDevice ??= Simulation.CreateSimulatedDevice(Runtime.Preferences);
+        RenderTargetBitmap bmp = lastRenderedFrame ?? Runtime.Renderer.Render(Runtime.Project, Runtime.Sensors, reuse: true);
+        byte[] bgra = Renderer.Pixels(bmp);
+        long before = virtualDevice.FramesSent;
+        virtualDevice.Submit((byte[])bgra.Clone(), bmp.PixelWidth, bmp.PixelHeight);
+
+        long deadline = Environment.TickCount64 + 1500;
+        while (virtualDevice.FramesSent <= before && Environment.TickCount64 < deadline)
+        {
+            Thread.Sleep(15);
+        }
+        return Simulation.VerifyFrameParity(bgra, bmp.PixelWidth, bmp.PixelHeight);
     }
 
     private void SyncShellFromRuntime()
@@ -95,6 +245,7 @@ public partial class MainWindow : Window
                     else if (msg == 537)
                     {
                         Runtime.Device.Reconnect();
+                        invalidateFrame = true;
                     }
                     return IntPtr.Zero;
                 });
@@ -115,38 +266,30 @@ public partial class MainWindow : Window
         tray = new TrayController(
             Dispatcher,
             RestoreWindow,
-            path =>
-            {
-                Runtime.SaveRecovery();
-                Runtime.Project = Store.Load(path);
-                Runtime.CurrentProjectPath = path;
-                Runtime.History.Clear();
-                Runtime.Dirty = false;
-                SyncShellFromRuntime();
-            },
+            OpenProjectFile,
             profile =>
             {
                 Runtime.Options.Profile = profile;
                 Runtime.SavePerformance();
-                SyncShellFromRuntime();
+                NotifyStateChanged();
             },
             () =>
             {
                 Runtime.Options.ManualGaming = !Runtime.Options.ManualGaming;
                 Runtime.SavePerformance();
-                SyncShellFromRuntime();
+                NotifyStateChanged();
             },
             () =>
             {
                 Runtime.Options.Paused = !Runtime.Options.Paused;
                 Runtime.SavePerformance();
-                SyncShellFromRuntime();
+                NotifyStateChanged();
             },
             () =>
             {
                 Runtime.Options.ScreenOff = !Runtime.Options.ScreenOff;
                 Runtime.SavePerformance();
-                SyncShellFromRuntime();
+                NotifyStateChanged();
             },
             () => Runtime.Device.Reconnect(),
             () =>
@@ -164,24 +307,81 @@ public partial class MainWindow : Window
 
     private void OnSectionChanged(NavSection section)
     {
-        ViewHost.Content = CreatePlaceholderView(section);
+        if (views.TryGetValue(section, out UIElement? view))
+        {
+            ViewHost.Content = view;
+        }
+        demandKey = "";
+        ConfigureDemand();
+
+        if (section == NavSection.Home) homeView?.RefreshRecent();
+        else if (section == NavSection.Library) libraryView?.RefreshLibrary();
+        else if (section == NavSection.Sensors) sensorsView?.RefreshSensors();
+        else if (section == NavSection.Device) deviceView?.LoadFromRuntime();
+        else if (section == NavSection.Settings) settingsView?.LoadFromRuntime();
     }
 
-    private UIElement CreatePlaceholderView(NavSection section)
+    private void ConfigureDemand()
     {
-        var panel = new StackPanel { Margin = new Thickness(24) };
-        panel.Children.Add(new TextBlock
+        bool visible = IsVisible && WindowState != WindowState.Minimized && !RuntimeState.Locked && !RuntimeState.Suspended;
+        RuntimeState.Visible = visible;
+        bool includeAll = visible && Shell.ActiveSection == NavSection.Sensors;
+        bool activeOutput = visible || (!Runtime.Preferences.Simulation && Runtime.Device.Connected && !Runtime.Options.Paused && !Runtime.Options.ScreenOff && !RuntimeState.OutputOff);
+
+        string key = $"{Runtime.Project.Name}|{Runtime.Project.Layers.Count}|{includeAll}|{activeOutput}";
+        if (key == demandKey)
         {
-            Text = section.ToString(),
-            Style = (Style)Application.Current.FindResource("NovaSectionTitle")
-        });
-        panel.Children.Add(new TextBlock
+            return;
+        }
+        demandKey = key;
+
+        usedSensors.Clear();
+        if (activeOutput)
         {
-            Text = "Vista modular lista para el panel dedicado de Fase 5.",
-            Margin = new Thickness(0, 6, 0, 0),
-            Foreground = (Brush)Application.Current.FindResource("TextSecondary")
-        });
-        return panel;
+            foreach (Layer l in Runtime.Project.Layers)
+            {
+                if (l.Visible && !string.IsNullOrEmpty(l.Sensor))
+                {
+                    usedSensors.Add(l.Sensor);
+                }
+            }
+        }
+        Runtime.Sensors.SetCharts(Runtime.Project.Layers.Where(l => l.Visible && l.Kind == "Chart").Select(l => l.Sensor));
+        Runtime.Sensors.SetDemand(usedSensors, includeAll);
+    }
+
+    private void RenderFrame(bool force)
+    {
+        bool visible = IsVisible && WindowState != WindowState.Minimized && !RuntimeState.Locked && !RuntimeState.Suspended;
+        bool usbActive = !Runtime.Preferences.Simulation && Runtime.Device.Connected && !Runtime.Options.Paused && !Runtime.Options.ScreenOff && !RuntimeState.OutputOff;
+        if (!force && !visible && !usbActive)
+        {
+            RuntimeState.Metrics.RenderSkipped++;
+            return;
+        }
+
+        Stopwatch sw = Stopwatch.StartNew();
+        RenderTargetBitmap bmp = Runtime.Renderer.Render(Runtime.Project, Runtime.Sensors, reuse: true);
+        sw.Stop();
+        RuntimeState.Metrics.RenderMs = sw.Elapsed.TotalMilliseconds;
+        RuntimeState.Metrics.Rendered++;
+        lastRenderedFrame = bmp;
+        renderedRevision = Runtime.Sensors.Revision;
+        deviceGeneration = Runtime.Device.Generation;
+        animationStamp = Runtime.Renderer.AnimationStamp(Runtime.Project);
+        invalidateFrame = false;
+
+        if (visible)
+        {
+            if (Shell.ActiveSection == NavSection.Home) homeView?.UpdatePreview(bmp);
+            else if (Shell.ActiveSection == NavSection.Editor) editorView?.UpdateFrame(bmp);
+        }
+
+        if (usbActive)
+        {
+            byte[] rented = Renderer.RentPixels(bmp);
+            Runtime.Device.Submit(rented, bmp.PixelWidth, bmp.PixelHeight, pooled: true);
+        }
     }
 
     private void OnTick(object? sender, EventArgs e)
@@ -189,7 +389,7 @@ public partial class MainWindow : Window
         try
         {
             DateTime now = DateTime.UtcNow;
-            RuntimeState.Visible = IsVisible && WindowState != WindowState.Minimized && !RuntimeState.Locked && !RuntimeState.Suspended;
+            ConfigureDemand();
 
             if ((now - lastPolicyUtc).TotalSeconds >= 2.0)
             {
@@ -205,6 +405,21 @@ public partial class MainWindow : Window
                 Simulation.TickSensors(Runtime.Sensors, tickTimer.Interval.TotalSeconds);
             }
 
+            bool animated = Runtime.Renderer.Animated(Runtime.Project);
+            long stamp = animated ? Runtime.Renderer.AnimationStamp(Runtime.Project) : animationStamp;
+            bool changed = invalidateFrame || renderedRevision != Runtime.Sensors.Revision || deviceGeneration != Runtime.Device.Generation || (animated && stamp != animationStamp);
+            int minFrameMs = Math.Max(1000 / Math.Clamp(Runtime.Options.RenderHz, 1, 60), Runtime.Preferences.FrameMs > 0 ? Math.Min(Runtime.Preferences.FrameMs, 250) : 100);
+
+            if (changed && (now - lastFrameUtc).TotalMilliseconds >= minFrameMs)
+            {
+                RenderFrame(force: false);
+                lastFrameUtc = now;
+            }
+            else if (!changed)
+            {
+                RuntimeState.Metrics.RenderSkipped++;
+            }
+
             if (Runtime.Dirty && !RuntimeState.Gaming && (now - lastAutosaveUtc).TotalSeconds >= 3.0)
             {
                 Runtime.SaveRecovery();
@@ -212,7 +427,27 @@ public partial class MainWindow : Window
                 lastAutosaveUtc = now;
             }
 
-            SyncShellFromRuntime();
+            if (RuntimeState.Visible)
+            {
+                if (Shell.ActiveSection == NavSection.Sensors && (now - lastSensorUiUtc).TotalSeconds >= 1.0)
+                {
+                    sensorsView?.RefreshSensors();
+                    lastSensorUiUtc = now;
+                }
+                if ((Shell.ActiveSection == NavSection.Diagnostics || Shell.ActiveSection == NavSection.Home) && (now - lastDiagUtc).TotalSeconds >= 1.0)
+                {
+                    Sample sample = Runtime.AcquireDiagnosticMeter(intensiveDiagnostics).Read();
+                    homeView?.RefreshStats(sample);
+                    diagnosticsView?.Update(sample);
+                    lastDiagUtc = now;
+                }
+                if (Shell.ActiveSection == NavSection.Device && (now - lastSensorUiUtc).TotalSeconds >= 1.0)
+                {
+                    deviceView?.RefreshSimulationTelemetry();
+                    lastSensorUiUtc = now;
+                }
+                SyncShellFromRuntime();
+            }
         }
         catch (Exception ex)
         {
@@ -225,7 +460,7 @@ public partial class MainWindow : Window
     {
         Runtime.Options.Paused = !Runtime.Options.Paused;
         Runtime.SavePerformance();
-        SyncShellFromRuntime();
+        NotifyStateChanged();
     }
 
     private void OnSaveClick(object sender, RoutedEventArgs e)
@@ -253,23 +488,14 @@ public partial class MainWindow : Window
 
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
     {
-        if (e.Reason == SessionSwitchReason.SessionLock)
-        {
-            RuntimeState.Locked = true;
-        }
-        else if (e.Reason == SessionSwitchReason.SessionUnlock)
-        {
-            RuntimeState.Locked = false;
-        }
+        if (e.Reason == SessionSwitchReason.SessionLock) RuntimeState.Locked = true;
+        else if (e.Reason == SessionSwitchReason.SessionUnlock) RuntimeState.Locked = false;
         Runtime.Device.Notify();
     }
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
     {
-        if (e.Mode == PowerModes.Suspend)
-        {
-            RuntimeState.Suspended = true;
-        }
+        if (e.Mode == PowerModes.Suspend) RuntimeState.Suspended = true;
         else if (e.Mode == PowerModes.Resume)
         {
             RuntimeState.Suspended = false;
@@ -277,6 +503,7 @@ public partial class MainWindow : Window
             {
                 Runtime.Sensors.RefreshIntervals();
                 Runtime.Device.Reconnect();
+                invalidateFrame = true;
             });
         }
         Runtime.Device.Notify();
@@ -284,10 +511,7 @@ public partial class MainWindow : Window
 
     private void RestoreWindow()
     {
-        if (closing || resourcesReleased)
-        {
-            return;
-        }
+        if (closing || resourcesReleased) return;
         Opacity = 1.0;
         ShowInTaskbar = true;
         Show();
@@ -297,26 +521,19 @@ public partial class MainWindow : Window
 
     private async void OnWindowClosing(object? sender, CancelEventArgs e)
     {
-        if (resourcesReleased)
-        {
-            return;
-        }
+        if (resourcesReleased) return;
         e.Cancel = true;
         if (!closing && Runtime.Preferences.ToTray)
         {
             Hide();
             return;
         }
-        if (!tickTimer.IsEnabled)
-        {
-            return;
-        }
+        if (!tickTimer.IsEnabled) return;
 
         tickTimer.Stop();
         IsEnabled = false;
         tray?.SetStatusText("NOVA Studio · cerrando");
 
-        // Save BEFORE releasing any resources/events so a cancelled close leaves the app 100% intact.
         try
         {
             Runtime.SaveRecovery();
@@ -349,6 +566,7 @@ public partial class MainWindow : Window
 
         try
         {
+            virtualDevice?.Dispose();
             Simulation.Dispose();
             await Runtime.DisposeAsync();
         }

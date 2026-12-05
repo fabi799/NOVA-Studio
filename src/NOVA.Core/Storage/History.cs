@@ -6,23 +6,23 @@ namespace Nova;
 
 public sealed class History
 {
-	private readonly Stack<string> undo = new Stack<string>();
+	private static readonly JsonSerializerOptions CompactJson = new() { WriteIndented = false };
 
-	private readonly Stack<string> redo = new Stack<string>();
+	private readonly LinkedList<string> undo = new();
+
+	private readonly Stack<string> redo = new();
+
+	public bool CanUndo => undo.Count > 0;
+
+	public bool CanRedo => redo.Count > 0;
 
 	public void Push(Project p)
 	{
-		undo.Push(Store.Serialize(p));
+		undo.AddLast(JsonSerializer.Serialize(p, CompactJson));
 		redo.Clear();
-		if (undo.Count > 100)
+		while (undo.Count > 100)
 		{
-			string[] array = undo.Take(100).Reverse().ToArray();
-			undo.Clear();
-			string[] array2 = array;
-			foreach (string item in array2)
-			{
-				undo.Push(item);
-			}
+			undo.RemoveFirst();
 		}
 	}
 
@@ -32,8 +32,10 @@ public sealed class History
 		{
 			return p;
 		}
-		redo.Push(Store.Serialize(p));
-		return JsonSerializer.Deserialize<Project>(undo.Pop(), Store.Json);
+		redo.Push(JsonSerializer.Serialize(p, CompactJson));
+		string state = undo.Last!.Value;
+		undo.RemoveLast();
+		return JsonSerializer.Deserialize<Project>(state, CompactJson)!;
 	}
 
 	public Project Redo(Project p)
@@ -42,8 +44,12 @@ public sealed class History
 		{
 			return p;
 		}
-		undo.Push(Store.Serialize(p));
-		return JsonSerializer.Deserialize<Project>(redo.Pop(), Store.Json);
+		undo.AddLast(JsonSerializer.Serialize(p, CompactJson));
+		while (undo.Count > 100)
+		{
+			undo.RemoveFirst();
+		}
+		return JsonSerializer.Deserialize<Project>(redo.Pop(), CompactJson)!;
 	}
 
 	public void Clear()

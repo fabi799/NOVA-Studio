@@ -1,0 +1,71 @@
+<UserControl x:Class="Nova.Views.DiagnosticsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource BgCanvas}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+        <StackPanel MaxWidth="1120">
+            <DockPanel Margin="0,0,0,12">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox x:Name="IntensiveToggle"
+                              Style="{StaticResource NovaCheckBox}"
+                              Content="Contadores GPU PDH intensivos"
+                              Checked="OnIntensiveChanged"
+                              Unchecked="OnIntensiveChanged"
+                              Margin="0,0,12,0" />
+                    <TextBlock x:Name="UptimeBadge"
+                               FontFamily="{StaticResource MonoFont}"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextSecondary}"
+                               VerticalAlignment="Center"
+                               Text="00:00:00" />
+                </StackPanel>
+                <TextBlock Text="Diagnóstico y telemetría local" Style="{StaticResource NovaSectionTitle}" />
+            </DockPanel>
+
+            <!-- Top KPI Grid -->
+            <UniformGrid Columns="4" Margin="0,0,0,12">
+                <Border Style="{StaticResource NovaCard}" Margin="0,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="CPU PROCESO" Style="{StaticResource NovaPanelHeader}" />
+                        <TextBlock x:Name="CpuValue" Text="0,000 %" FontFamily="{StaticResource MonoFont}" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock x:Name="CpuSub" Text="Media 0,00 % · Pico 0,00 %" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource NovaCard}" Margin="0,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="MEMORIA RAM" Style="{StaticResource NovaPanelHeader}" />
+                        <TextBlock x:Name="RamValue" Text="0,0 MiB" FontFamily="{StaticResource MonoFont}" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock x:Name="RamSub" Text="Privada 0,0 MiB · GC 0/0/0" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource NovaCard}" Margin="0,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="RENDER / ENVÍO" Style="{StaticResource NovaPanelHeader}" />
+                        <TextBlock x:Name="RateValue" Text="0,0 / 0,0 Hz" FontFamily="{StaticResource MonoFont}" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock x:Name="RateSub" Text="Omitidos 0 · Idénticos 0" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource NovaCard}">
+                    <StackPanel>
+                        <TextBlock Text="TRÁFICO USB" Style="{StaticResource NovaPanelHeader}" />
+                        <TextBlock x:Name="UsbValue" Text="0 B" FontFamily="{StaticResource MonoFont}" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock x:Name="UsbSub" Text="Errores USB: 0 · Descartados: 0" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- Detailed Technical Readout -->
+            <Border Style="{StaticResource NovaCard}">
+                <StackPanel>
+                    <TextBlock Text="DETALLE DE SUBSISTEMAS, ETW Y CACHÉS" Style="{StaticResource NovaPanelHeader}" />
+                    <TextBlock x:Name="DetailText"
+                               FontFamily="{StaticResource MonoFont}"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextSecondary}"
+                               TextWrapping="Wrap"
+                               Text="Recopilando telemetría..." />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

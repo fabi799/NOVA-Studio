@@ -4,6 +4,18 @@ Todos los cambios relevantes de este proyecto se documentan aquí siguiendo form
 
 ## [5.0.0-dev] — En desarrollo (rama `develop`)
 
+### Fase 5 — Editor profesional y las 7 vistas completas (`feature/studio-views-editor`)
+- Implementadas las 7 vistas modulares en WPF sobre el sistema de diseño NOVA 5.0:
+  - `HomeView`: resumen de dispositivo/servicio, controles rápidos, proyectos recientes, tira discreta de rendimiento y vista previa en vivo.
+  - `EditorView`: espacio profesional de 3 paneles redimensionables (`Capas` + `EditorSurface` zoom/rejilla/ajuste/guías/indicador de elementos fuera de lienzo + `Inspector` contextual), barra de herramientas, menú contextual y atajos completos (`Ctrl+Z/Y/C/V/D/G/Shift+G/A`, `Supr`, flechas `1px`/`10px`).
+  - `LibraryView`: búsqueda, filtros (`Todos`, `Favoritos`, `Plantillas`, `Recursos`), favoritos persistentes, virtualización, miniaturas asíncronas de recursos, importar/exportar `.nova`, duplicar y eliminar.
+  - `SensorsView`: listado virtualizado con búsqueda, filtro por categoría, aviso de privilegios e inserción en 1 clic al diseño activo.
+  - `DeviceView`: configuración USB física + consola completa de simulación (pantalla virtual reconstruida desde paquetes USB, escenarios de sensores, desconexión/fallo/suspensión, verificador de paridad RGB565 y log de paquetes).
+  - `SettingsView`: perfiles `Eficiencia`/`Equilibrado`/`Fluidez`/`Personalizado`, modo gaming, apariencia, arranque, copias de seguridad y panel de actualizaciones.
+  - `DiagnosticsView`: KPIs de CPU/RAM/Render/USB, estado de subsistemas, uptime >24 h y toggle para contadores GPU PDH intensivos.
+- Optimizado `History` con deque O(1) (`LinkedList<string>`) y JSON compacto sin indentación.
+- Verificado con `0 errores, 0 advertencias` y `20/20` pruebas MSTest aprobadas.
+
 ### Fase 4 — Sistema de diseño NOVA 5.0 y Shell modular (`feature/design-system-shell`)
 - Creado sistema de diseño reutilizable en WPF XAML (`Themes/TokensDark.xaml`, `TokensLight.xaml`, `Controls.xaml`, `Icons.xaml`, `ThemeManager.cs`) con cambio dinámico Oscuro/Claro sin reconstruir la ventana.
 - Creada base MVVM ligera (`ObservableObject`, `RelayCommand`, `NavSection`, `ShellViewModel`).
