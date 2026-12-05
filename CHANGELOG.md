@@ -4,6 +4,15 @@ Todos los cambios relevantes de este proyecto se documentan aquí siguiendo form
 
 ## [5.0.0-dev] — En desarrollo (rama `develop`)
 
+### Fase 6 — Optimización extrema de rendimiento (`feature/performance-optimizations`)
+- Reescrito `GifFrames.Decode` con `Bitmap.LockBits` → `BitmapSource.Create` reutilizando una única superficie `Format32bppPArgb` (decodificación 50 frames `320×480` medida: `191,85 ms → 77,79 ms`, **2,47× más rápido**).
+- Implementada caché LRU O(1) `ImageLruCache` con límite real de `48 MiB` y telemetría de hits/misses en `Renderer` (reducción de asignaciones `-49 %` y GC Gen2 `33 → 15` en el test de 12 imágenes) + carga asíncrona opcional de GIFs.
+- Añadido `ThumbnailService` con `DecodePixelWidth = 120` y caché por fecha de modificación.
+- Reemplazada `Queue<double>` + `Last()` O(N) en `PresentCapture` por búfer circular fijo O(1) sin asignaciones (`SwapChainRingBuffer`).
+- Implementada codificación rápida `unsafe` `Protocol.EncodeRgb565` (`0,257 ms → 0,127 ms`, **2,02×**) y envío diferencial USB adaptativo por bandas horizontales (`PerformanceOptions.BandDiff`) que reduce el tráfico en doble zona *Shinobi* de `229.606 B → 56.012 B` (**−75,6 %**), verificado con `0 px` de discrepancia en `VirtualScreenPort` (`[SIM]`; validación en pantalla física marcada en `HARDWARE_VALIDATION.md`).
+- Añadida detección de convergencia `Sensors.HasPendingSmoothing`, caché de listas en `EnvironmentPolicy` (`3,102 ms → 0,002 ms`) y filtro PID precalculado en `ProcessMeter`.
+- Verificado con `0 errores, 0 advertencias` y `24/24` pruebas MSTest aprobadas.
+
 ### Fase 5 — Editor profesional y las 7 vistas completas (`feature/studio-views-editor`)
 - Implementadas las 7 vistas modulares en WPF sobre el sistema de diseño NOVA 5.0:
   - `HomeView`: resumen de dispositivo/servicio, controles rápidos, proyectos recientes, tira discreta de rendimiento y vista previa en vivo.

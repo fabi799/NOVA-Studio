@@ -171,6 +171,28 @@ public sealed class Sensors : IDisposable
 		}
 	}
 
+	public bool HasPendingSmoothing(IEnumerable<string> ids, double epsilon = 0.05)
+	{
+		if (RuntimeState.Options.SmoothMs <= 0)
+		{
+			return false;
+		}
+		lock (sync)
+		{
+			foreach (string id in ids)
+			{
+				if (values.TryGetValue(id, out Reading? r) && r.Value.HasValue && smooth.TryGetValue(id, out (double value, long time) s))
+				{
+					if (Math.Abs(r.Value.Value - s.value) > epsilon)
+					{
+						return true;
+					}
+				}
+			}
+			return false;
+		}
+	}
+
 	public void RefreshIntervals()
 	{
 		reschedule = true;

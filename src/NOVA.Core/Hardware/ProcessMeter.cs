@@ -38,6 +38,8 @@ public sealed class ProcessMeter : IDisposable
 
 	private readonly Process p = Process.GetCurrentProcess();
 
+	private readonly string pidFilter = "pid_" + Environment.ProcessId + "_";
+
 	private TimeSpan previous;
 
 	private long tick;
@@ -106,7 +108,7 @@ public sealed class ProcessMeter : IDisposable
 			for (int i = 0; i < count; i++)
 			{
 				Item item = Marshal.PtrToStructure<Item>(num + i * num2);
-				if ((Marshal.PtrToStringUni(item.Name) ?? "").Contains("pid_" + Environment.ProcessId + "_", StringComparison.OrdinalIgnoreCase) && item.Status <= 1 && double.IsFinite(item.Value))
+				if ((Marshal.PtrToStringUni(item.Name) ?? "").Contains(pidFilter, StringComparison.OrdinalIgnoreCase) && item.Status <= 1 && double.IsFinite(item.Value))
 				{
 					list.Add(item.Value);
 				}

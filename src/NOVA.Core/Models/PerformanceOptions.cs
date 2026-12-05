@@ -75,6 +75,8 @@ public sealed class PerformanceOptions
 
 	public bool CaptureFps { get; set; } = true;
 
+	public bool BandDiff { get; set; } = true;
+
 	public static bool IsEfficiencyProfile(string profile)
 		=> profile == "Eficiencia" || profile == "Ahorro de recursos";
 

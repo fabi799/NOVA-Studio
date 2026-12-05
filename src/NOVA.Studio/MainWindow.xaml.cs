@@ -406,8 +406,9 @@ public partial class MainWindow : Window
             }
 
             bool animated = Runtime.Renderer.Animated(Runtime.Project);
+            bool smoothing = Runtime.Sensors.HasPendingSmoothing(usedSensors);
             long stamp = animated ? Runtime.Renderer.AnimationStamp(Runtime.Project) : animationStamp;
-            bool changed = invalidateFrame || renderedRevision != Runtime.Sensors.Revision || deviceGeneration != Runtime.Device.Generation || (animated && stamp != animationStamp);
+            bool changed = invalidateFrame || smoothing || renderedRevision != Runtime.Sensors.Revision || deviceGeneration != Runtime.Device.Generation || (animated && stamp != animationStamp);
             int minFrameMs = Math.Max(1000 / Math.Clamp(Runtime.Options.RenderHz, 1, 60), Runtime.Preferences.FrameMs > 0 ? Math.Min(Runtime.Preferences.FrameMs, 250) : 100);
 
             if (changed && (now - lastFrameUtc).TotalMilliseconds >= minFrameMs)

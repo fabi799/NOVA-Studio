@@ -18,7 +18,45 @@ public sealed class PresentCapture : IDisposable
 
 	private readonly object lifecycle = new object();
 
-	private readonly Dictionary<(int pid, ulong chain), Queue<double>> timestamps = new Dictionary<(int, ulong), Queue<double>>();
+	private sealed class SwapChainRingBuffer
+	{
+		private const int Capacity = 4096;
+		private readonly double[] ring = new double[Capacity];
+		private int head;
+		private int count;
+
+		public int Count => count;
+		public double First => ring[head];
+		public double Last => ring[(head + count - 1) & (Capacity - 1)];
+
+		public void Push(double value)
+		{
+			if (count == Capacity)
+			{
+				head = (head + 1) & (Capacity - 1);
+				count--;
+			}
+			ring[(head + count) & (Capacity - 1)] = value;
+			count++;
+		}
+
+		public void TrimOlderThan(double cutoff)
+		{
+			while (count > 2 && ring[head] < cutoff)
+			{
+				head = (head + 1) & (Capacity - 1);
+				count--;
+			}
+		}
+
+		public void Clear()
+		{
+			head = 0;
+			count = 0;
+		}
+	}
+
+	private readonly Dictionary<(int pid, ulong chain), SwapChainRingBuffer> timestamps = new();
 
 	private readonly Dictionary<(int pid, ulong chain), long> arrivals = new Dictionary<(int, ulong), long>();
 
@@ -229,27 +267,20 @@ public sealed class PresentCapture : IDisposable
 				return;
 			}
 			(int, ulong) key = (process, chain);
-			if (!timestamps.TryGetValue(key, out Queue<double> value))
+			if (!timestamps.TryGetValue(key, out SwapChainRingBuffer? value))
 			{
 				if (timestamps.Count >= 128)
 				{
 					timestamps.Clear();
 					arrivals.Clear();
 				}
-				value = (timestamps[key] = new Queue<double>());
+				value = (timestamps[key] = new SwapChainRingBuffer());
 			}
-			if (value.Count <= 0 || !(time <= value.Last()))
+			if (value.Count == 0 || time > value.Last)
 			{
 				arrivals[key] = Environment.TickCount64;
-				value.Enqueue(time);
-				while (value.Count > 2 && time - value.Peek() > 2000.0)
-				{
-					value.Dequeue();
-				}
-				while (value.Count > 4096)
-				{
-					value.Dequeue();
-				}
+				value.Push(time);
+				value.TrimOlderThan(time - 2000.0);
 				if (Status.StartsWith("ETW: eventos perdidos", StringComparison.Ordinal))
 				{
 					Status = "ETW activo · presentaciones DXGI/D3D9";
@@ -291,16 +322,24 @@ public sealed class PresentCapture : IDisposable
 		}
 		lock (gate)
 		{
-			Queue<double> queue = (from k in timestamps
-				where k.Key.pid == pid && Environment.TickCount64 - arrivals[k.Key] <= 3000
-				orderby k.Value.Count descending
-				select k.Value).FirstOrDefault();
-			if (queue == null || queue.Count < 2)
+			SwapChainRingBuffer? best = null;
+			long now = Environment.TickCount64;
+			foreach (KeyValuePair<(int pid, ulong chain), SwapChainRingBuffer> kv in timestamps)
+			{
+				if (kv.Key.pid == pid && now - arrivals[kv.Key] <= 3000)
+				{
+					if (best == null || kv.Value.Count > best.Count)
+					{
+						best = kv.Value;
+					}
+				}
+			}
+			if (best == null || best.Count < 2)
 			{
 				return (fps: null, ms: null);
 			}
-			double num = queue.Last() - queue.Peek();
-			return (num > 0.0) ? (fps: (double)(1000 * (queue.Count - 1)) / num, ms: num / (double)(queue.Count - 1)) : (fps: (double?)null, ms: (double?)null);
+			double span = best.Last - best.First;
+			return (span > 0.0) ? (fps: (double)(1000 * (best.Count - 1)) / span, ms: span / (double)(best.Count - 1)) : (fps: (double?)null, ms: (double?)null);
 		}
 	}
 

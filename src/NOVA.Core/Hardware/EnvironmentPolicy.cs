@@ -35,35 +35,62 @@ public static class EnvironmentPolicy
 		public uint State;
 	}
 
+	private static string cachedExclusionsRaw = "";
+	private static string[] cachedExclusions = Array.Empty<string>();
+	private static string cachedGamingAppsRaw = "";
+	private static string[] cachedGamingApps = Array.Empty<string>();
+
+	private static string[] GetCachedList(string raw, ref string cachedRaw, ref string[] cachedList)
+	{
+		if (string.Equals(raw, cachedRaw, StringComparison.Ordinal))
+		{
+			return cachedList;
+		}
+		cachedRaw = raw ?? "";
+		cachedList = string.IsNullOrWhiteSpace(cachedRaw)
+			? Array.Empty<string>()
+			: cachedRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+		return cachedList;
+	}
+
 	public static void Update()
 	{
 		nint foregroundWindow = GetForegroundWindow();
-		GetWindowThreadProcessId(foregroundWindow, out var id);
+		uint id = 0;
+		if (foregroundWindow != IntPtr.Zero)
+		{
+			GetWindowThreadProcessId(foregroundWindow, out id);
+		}
 		RuntimeState.ForegroundPid = (int)id;
 		string text = "";
-		try
+		if (id != 0)
 		{
-			using Process process = Process.GetProcessById((int)id);
-			text = process.ProcessName;
-		}
-		catch (ArgumentException)
-		{
-			text = "";
-		}
-		catch (InvalidOperationException)
-		{
-			text = "";
+			try
+			{
+				using Process process = Process.GetProcessById((int)id);
+				text = process.ProcessName;
+			}
+			catch (ArgumentException)
+			{
+				text = "";
+			}
+			catch (InvalidOperationException)
+			{
+				text = "";
+			}
 		}
 		RuntimeState.ForegroundName = text;
 		PerformanceOptions options = RuntimeState.Options;
-		bool flag = options.Exclusions.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Contains(text, StringComparer.OrdinalIgnoreCase);
+		string[] exclusions = GetCachedList(options.Exclusions, ref cachedExclusionsRaw, ref cachedExclusions);
+		bool flag = text.Length > 0 && exclusions.Contains(text, StringComparer.OrdinalIgnoreCase);
 		bool flag2 = false;
 		if (foregroundWindow != IntPtr.Zero && GetWindowRect(foregroundWindow, out var r))
 		{
 			Rectangle bounds = Screen.FromHandle(foregroundWindow).Bounds;
 			flag2 = r.Left <= bounds.Left && r.Top <= bounds.Top && r.Right >= bounds.Right && r.Bottom >= bounds.Bottom;
 		}
-		bool flag3 = options.GamingApps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Contains(text, StringComparer.OrdinalIgnoreCase);
+		string[] gamingApps = GetCachedList(options.GamingApps, ref cachedGamingAppsRaw, ref cachedGamingApps);
+		bool flag3 = text.Length > 0 && gamingApps.Contains(text, StringComparer.OrdinalIgnoreCase);
 		RuntimeState.Gaming = options.ManualGaming || (options.AutoGaming && !flag && id != Environment.ProcessId && (flag2 | flag3));
 	}
 

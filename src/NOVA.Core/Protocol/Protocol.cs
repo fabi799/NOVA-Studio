@@ -45,18 +45,50 @@ public static class Protocol
 	public static byte[] Rgb565(byte[] bgra, int width, int x, int y, int w, int h)
 	{
 		byte[] array = new byte[w * h * 2];
-		int num = 0;
-		for (int i = y; i < y + h; i++)
+		EncodeRgb565(bgra, width, x, y, w, h, array);
+		return array;
+	}
+
+	/// <summary>
+	/// Fast pointer-based BGRA32 -> RGB565 little-endian encoder with zero per-pixel bounds checks.
+	/// Returns number of bytes written (w * h * 2).
+	/// </summary>
+	public static unsafe int EncodeRgb565(ReadOnlySpan<byte> bgra, int strideWidth, int x, int y, int w, int h, Span<byte> destination)
+	{
+		int totalBytes = w * h * 2;
+		if (w <= 0 || h <= 0)
 		{
-			for (int j = x; j < x + w; j++)
+			return 0;
+		}
+		fixed (byte* srcBase = bgra)
+		fixed (byte* dstBase = destination)
+		{
+			ushort* dst = (ushort*)dstBase;
+			for (int row = y; row < y + h; row++)
 			{
-				int num2 = (i * width + j) * 4;
-				ushort num3 = (ushort)((bgra[num2 + 2] >> 3 << 11) | (bgra[num2 + 1] >> 2 << 5) | (bgra[num2] >> 3));
-				array[num++] = (byte)num3;
-				array[num++] = (byte)(num3 >> 8);
+				uint* rowPtr = (uint*)srcBase + row * strideWidth + x;
+				int col = 0;
+				int end4 = w - 3;
+				for (; col < end4; col += 4)
+				{
+					uint p0 = rowPtr[col];
+					uint p1 = rowPtr[col + 1];
+					uint p2 = rowPtr[col + 2];
+					uint p3 = rowPtr[col + 3];
+					dst[0] = (ushort)(((p0 >> 8) & 0xF800) | ((p0 >> 5) & 0x07E0) | ((p0 >> 3) & 0x001F));
+					dst[1] = (ushort)(((p1 >> 8) & 0xF800) | ((p1 >> 5) & 0x07E0) | ((p1 >> 3) & 0x001F));
+					dst[2] = (ushort)(((p2 >> 8) & 0xF800) | ((p2 >> 5) & 0x07E0) | ((p2 >> 3) & 0x001F));
+					dst[3] = (ushort)(((p3 >> 8) & 0xF800) | ((p3 >> 5) & 0x07E0) | ((p3 >> 3) & 0x001F));
+					dst += 4;
+				}
+				for (; col < w; col++)
+				{
+					uint p = rowPtr[col];
+					*dst++ = (ushort)(((p >> 8) & 0xF800) | ((p >> 5) & 0x07E0) | ((p >> 3) & 0x001F));
+				}
 			}
 		}
-		return array;
+		return totalBytes;
 	}
 
 	public static string? Detect()

@@ -8,7 +8,7 @@
 | **Fase 3** | `feature/simulation-engine` | Simulador completo (`VirtualScreenPort`, `SimulatedSensorSource`, comparador pixel-exacto) | Completada |
 | **Fase 4** | `feature/design-system-shell` | Sistema de diseño Dark/Light, tokens XAML y shell principal de navegación | Completada |
 | **Fase 5** | `feature/studio-views-editor` | Nuevo Editor profesional de diseños y las 7 vistas completas en MVVM | Completada |
-| **Fase 6** | `feature/performance-optimizations` | Optimización extrema (idle, smoothing, ETW O(1), GIF `LockBits`, LRU, Biblioteca virtualizada, USB BandDiff + SIMD) | Pendiente |
+| **Fase 6** | `feature/performance-optimizations` | Optimización extrema (idle, smoothing, ETW O(1), GIF `LockBits`, LRU, Biblioteca virtualizada, USB BandDiff + SIMD) | Completada |
 | **Fase 7** | `feature/migrations-security` | Migraciones versionadas v4→v5 con backup, compatibilidad de perfiles y auditoría de seguridad | Pendiente |
 | **Fase 8** | `feature/ci-installer-updates` | GitHub Actions CI/CD, reducción de tamaño self-contained, instalador portable y `UpdateService` | Pendiente |
 | **Fase 9** | `feature/visual-qa-rc` | Capturas reales multi-resolución, auditoría visual crítica, pulido y pruebas de regresión | Pendiente |
