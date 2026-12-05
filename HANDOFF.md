@@ -10,8 +10,9 @@
   - **Fase 1:** Completada en `fix/v5-baseline-stability` y fusionada en `develop` (9 bugs confirmados resueltos, pruebas separadas en `tests/NOVA.Studio.Tests`).
   - **Fase 2:** Completada en `refactor/v5-modular-architecture` y fusionada en `develop` (`NOVA.Core`, `NOVA.Rendering`, `NOVA.Studio`, `AppRuntime`, `TrayController`).
   - **Fase 3:** Completada en `feature/simulation-engine` y fusionada en `develop` (`VirtualScreenPort`, `SimulatedSensorSource`, `SimulationController`).
-  - **Fase 4:** Completada en `feature/design-system-shell` y fusionada en `develop` (sistema de diseño Dark/Light, base MVVM, nuevo shell `MainWindow.xaml`, eliminada `MainWindow.cs` monolítica; `20/20` tests passing).
-  - **Siguiente paso inmediato:** Iniciar **Fase 5** (`git checkout -b feature/studio-views-editor develop`): implementar las 7 vistas completas (`HomeView`, `EditorView`, `LibraryView`, `SensorsView`, `DeviceView`, `SettingsView`, `DiagnosticsView`) y sus ViewModels.
+  - **Fase 4:** Completada en `feature/design-system-shell` y fusionada en `develop`.
+  - **Fase 5:** Completada en `feature/studio-views-editor` y fusionada en `develop` (7 vistas completas `HomeView`, `EditorView`, `LibraryView`, `SensorsView`, `DeviceView`, `SettingsView`, `DiagnosticsView`, indicador de capas fuera de lienzo, `History` O(1); `0 errores`, `20/20` tests passing).
+  - **Siguiente paso inmediato:** Iniciar **Fase 6** (`git checkout -b feature/performance-optimizations develop`): optimización extrema de renderizado, suavizado, sensores, ETW O(1), GIF `LockBits` + async, caché LRU 48 MiB, `ThumbnailService`, SIMD RGB565 y USB `BandDiff`, re-ejecutando `NOVA.Studio.Benchmarks`.
 
 ## Comprobaciones ejecutadas en la última sesión
 

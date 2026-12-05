@@ -1,0 +1,62 @@
+<UserControl x:Class="Nova.Views.SensorsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource BgCanvas}">
+    <DockPanel Margin="18" LastChildFill="True">
+        <!-- Header + Search + Category Filter -->
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBox x:Name="SearchBox"
+                         Style="{StaticResource NovaTextBox}"
+                         Width="220"
+                         TextChanged="OnFilterChanged"
+                         ToolTip="Buscar sensor por nombre, ID o dispositivo"
+                         Margin="0,0,8,0" />
+                <ComboBox x:Name="CategoryFilter"
+                          Style="{StaticResource NovaComboBox}"
+                          Width="150"
+                          SelectionChanged="OnFilterChanged"
+                          Margin="0,0,8,0" />
+                <Button Style="{StaticResource NovaPrimaryButton}"
+                        Content="+ Añadir al diseño"
+                        Click="OnAddSelectedSensorClick" />
+            </StackPanel>
+            <StackPanel>
+                <TextBlock Text="Sensores de hardware y simulación" Style="{StaticResource NovaSectionTitle}" />
+                <TextBlock x:Name="ElevationBanner"
+                           Margin="0,3,0,0"
+                           FontSize="11.5"
+                           Foreground="{DynamicResource StatusWarning}"
+                           Text="Ejecutando sin privilegios de administrador: algunos sensores CPU/placa requieren inicio elevado." />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Sensor List -->
+        <Border Style="{StaticResource NovaCard}" Padding="0">
+            <DataGrid x:Name="SensorGrid"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      CanUserAddRows="False"
+                      CanUserDeleteRows="False"
+                      SelectionMode="Single"
+                      HeadersVisibility="Column"
+                      GridLinesVisibility="Horizontal"
+                      HorizontalGridLinesBrush="{DynamicResource BorderSubtle}"
+                      Background="Transparent"
+                      RowBackground="{DynamicResource BgSurface}"
+                      AlternatingRowBackground="{DynamicResource BgElevated}"
+                      Foreground="{DynamicResource TextPrimary}"
+                      BorderThickness="0"
+                      EnableRowVirtualization="True">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Dispositivo" Binding="{Binding Device}" Width="160" />
+                    <DataGridTextColumn Header="Categoría" Binding="{Binding Type}" Width="110" />
+                    <DataGridTextColumn Header="Sensor" Binding="{Binding Name}" Width="*" />
+                    <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="150" />
+                    <DataGridTextColumn Header="Valor" Binding="{Binding DisplayValue}" Width="110" />
+                    <DataGridTextColumn Header="Estado" Binding="{Binding State}" Width="120" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+    </DockPanel>
+</UserControl>

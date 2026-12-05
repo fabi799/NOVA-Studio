@@ -73,6 +73,55 @@ public sealed class EditorSurface : FrameworkElement
 		};
 	}
 
+	private static readonly Pen SelectPen = CreateFrozenPen("#4C8DFF", 1.0, null);
+	private static readonly Pen GuidePen = CreateFrozenPen("#E5A93C", 0.75, DashStyles.Dash);
+	private static readonly Pen OutOfBoundsPen = CreateFrozenPen("#E5A93C", 1.0, DashStyles.Dot);
+	private static readonly Pen GridPen = CreateFrozenGridPen();
+
+	private DrawingGroup? cachedGrid;
+	private int cachedGridW;
+	private int cachedGridH;
+	private int cachedGridStep;
+
+	private static Pen CreateFrozenPen(string hex, double thickness, DashStyle? dash)
+	{
+		Pen p = new(Renderer.Brush(hex), thickness);
+		if (dash != null)
+		{
+			p.DashStyle = dash;
+		}
+		p.Freeze();
+		return p;
+	}
+
+	private static Pen CreateFrozenGridPen()
+	{
+		SolidColorBrush b = new(Color.FromArgb(25, 160, 180, 200));
+		b.Freeze();
+		Pen p = new(b, 0.5);
+		p.Freeze();
+		return p;
+	}
+
+	public int CountOutOfBounds()
+	{
+		Rect canvas = new(0.0, 0.0, Project.Width, Project.Height);
+		int count = 0;
+		foreach (Layer l in Project.Layers)
+		{
+			if (!l.Visible)
+			{
+				continue;
+			}
+			Rect bounds = AlignmentGuides.Bounds(l);
+			if (bounds.Left < canvas.Left || bounds.Top < canvas.Top || bounds.Right > canvas.Right || bounds.Bottom > canvas.Bottom)
+			{
+				count++;
+			}
+		}
+		return count;
+	}
+
 	protected override void OnRender(DrawingContext dc)
 	{
 		dc.DrawRectangle(Brushes.Black, null, new Rect(0.0, 0.0, Project.Width, Project.Height));
@@ -82,39 +131,59 @@ public sealed class EditorSurface : FrameworkElement
 		}
 		if (Grid)
 		{
-			Pen pen = new Pen(new SolidColorBrush(Color.FromArgb(25, 160, 180, 200)), 0.5);
-			for (int i = GridSize; i < Project.Width; i += GridSize)
+			if (cachedGrid == null || cachedGridW != Project.Width || cachedGridH != Project.Height || cachedGridStep != GridSize)
 			{
-				dc.DrawLine(pen, new Point(i, 0.0), new Point(i, Project.Height));
+				DrawingGroup g = new();
+				using (DrawingContext gdc = g.Open())
+				{
+					for (int i = GridSize; i < Project.Width; i += GridSize)
+					{
+						gdc.DrawLine(GridPen, new Point(i, 0.0), new Point(i, Project.Height));
+					}
+					for (int j = GridSize; j < Project.Height; j += GridSize)
+					{
+						gdc.DrawLine(GridPen, new Point(0.0, j), new Point(Project.Width, j));
+					}
+				}
+				g.Freeze();
+				cachedGrid = g;
+				cachedGridW = Project.Width;
+				cachedGridH = Project.Height;
+				cachedGridStep = GridSize;
 			}
-			for (int j = GridSize; j < Project.Height; j += GridSize)
+			dc.DrawDrawing(cachedGrid);
+		}
+		Rect canvasRect = new(0.0, 0.0, Project.Width, Project.Height);
+		foreach (Layer layer in Project.Layers)
+		{
+			if (!layer.Visible)
 			{
-				dc.DrawLine(pen, new Point(0.0, j), new Point(Project.Width, j));
+				continue;
+			}
+			Rect bounds = AlignmentGuides.Bounds(layer);
+			if (bounds.Left < canvasRect.Left || bounds.Top < canvasRect.Top || bounds.Right > canvasRect.Right || bounds.Bottom > canvasRect.Bottom)
+			{
+				dc.DrawRectangle(null, OutOfBoundsPen, bounds);
 			}
 		}
-		Pen pen2 = new Pen(Renderer.Brush("#78b0d2"), 1.0);
 		foreach (Layer item in Project.Layers.Where((Layer l) => Selected.Contains(l.Id)))
 		{
 			dc.PushTransform(new RotateTransform(item.Rotation, item.X + item.Width / 2.0, item.Y + item.Height / 2.0));
-			dc.DrawRectangle(null, pen2, new Rect(item.X, item.Y, item.Width, item.Height));
-			dc.DrawRectangle(Brushes.White, pen2, new Rect(item.X + item.Width - 3.0, item.Y + item.Height - 3.0, 6.0, 6.0));
-			dc.DrawEllipse(Brushes.White, pen2, new Point(item.X + item.Width / 2.0, item.Y - 13.0), 3.0, 3.0);
-			dc.DrawLine(pen2, new Point(item.X + item.Width / 2.0, item.Y), new Point(item.X + item.Width / 2.0, item.Y - 10.0));
+			dc.DrawRectangle(null, SelectPen, new Rect(item.X, item.Y, item.Width, item.Height));
+			dc.DrawRectangle(Brushes.White, SelectPen, new Rect(item.X + item.Width - 3.0, item.Y + item.Height - 3.0, 6.0, 6.0));
+			dc.DrawEllipse(Brushes.White, SelectPen, new Point(item.X + item.Width / 2.0, item.Y - 13.0), 3.0, 3.0);
+			dc.DrawLine(SelectPen, new Point(item.X + item.Width / 2.0, item.Y), new Point(item.X + item.Width / 2.0, item.Y - 10.0));
 			dc.Pop();
 		}
 		if (originals != null)
 		{
-			Pen pen3 = new Pen(Renderer.Brush("#c69d6d"), 0.5)
-			{
-				DashStyle = DashStyles.Dash
-			};
 			if (guideX.HasValue)
 			{
-				dc.DrawLine(pen3, new Point(guideX.Value, 0.0), new Point(guideX.Value, Project.Height));
+				dc.DrawLine(GuidePen, new Point(guideX.Value, 0.0), new Point(guideX.Value, Project.Height));
 			}
 			if (guideY.HasValue)
 			{
-				dc.DrawLine(pen3, new Point(0.0, guideY.Value), new Point(Project.Width, guideY.Value));
+				dc.DrawLine(GuidePen, new Point(0.0, guideY.Value), new Point(Project.Width, guideY.Value));
 			}
 		}
 	}
