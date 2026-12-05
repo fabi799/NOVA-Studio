@@ -198,6 +198,13 @@ public static class Store
 			select a).Distinct();
 	}
 
+	private static readonly HashSet<string> ReservedDeviceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+	{
+		"CON", "PRN", "AUX", "NUL",
+		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+	};
+
 	public static string Resolve(string asset)
 	{
 		if (string.IsNullOrEmpty(asset))
@@ -210,7 +217,7 @@ public static class Store
 			bool flag2 = ((asset == "." || asset == "..") ? true : false);
 			flag = flag2;
 		}
-		if (flag || Path.GetFileName(asset) != asset || asset.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || asset.EndsWith('.') || asset.EndsWith(' ') || asset.Contains('/') || asset.Contains('\\'))
+		if (flag || Path.GetFileName(asset) != asset || asset.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || asset.EndsWith('.') || asset.EndsWith(' ') || asset.Contains('/') || asset.Contains('\\') || ReservedDeviceNames.Contains(Path.GetFileNameWithoutExtension(asset)))
 		{
 			throw new InvalidDataException("Recurso fuera del proyecto.");
 		}

@@ -15,7 +15,7 @@ public static class Deployment
 			string text = Path.Combine(args[num + 1], "data");
 			if (Directory.Exists(text))
 			{
-				Directory.CreateDirectory(Path.Combine(Store.Root, "migration-backup-" + DateTime.Now.ToString("yyyyMMddHHmmss")));
+				string? backupRoot = null;
 				foreach (string item in Directory.EnumerateFiles(text, "*", new EnumerationOptions
 				{
 					RecurseSubdirectories = true,
@@ -33,7 +33,11 @@ public static class Deployment
 					{
 						continue;
 					}
-					Directory.CreateDirectory(Path.GetDirectoryName(text2));
+					backupRoot ??= Path.Combine(Store.Root, "migration-backup-" + DateTime.Now.ToString("yyyyMMddHHmmss"));
+					string backupFile = Path.Combine(backupRoot, relativePath);
+					Directory.CreateDirectory(Path.GetDirectoryName(backupFile)!);
+					File.Copy(item, backupFile, overwrite: true);
+					Directory.CreateDirectory(Path.GetDirectoryName(text2)!);
 					string text3 = text2 + "." + Guid.NewGuid().ToString("N") + ".tmp";
 					try
 					{

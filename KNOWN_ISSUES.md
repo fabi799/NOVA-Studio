@@ -1,17 +1,17 @@
 # KNOWN_ISSUES.md — Errores conocidos y limitaciones actuales
 
-## Bugs confirmados en la base v4.0.0 (pendientes de corregir en Fase 1)
+## Bugs confirmados de v4.0.0 (resueltos en Fase 1)
 
-1. **`Startup.Scheduled(false)` (`FileNotFoundException`):** Solo captura `COMException (0x80070002)`; cuando la tarea no existe o la API COM lanza `FileNotFoundException`, falla y registra excepción en `nova.log` (confirmado con el log real del usuario de fecha `2026-12-05T18:39:26`).
-2. **Bloqueo permanente ETW tras eventos perdidos (`PresentCapture.Read`):** Evalúa `session.EventsLost > 0` (contador acumulado) sin recuperación, invalidando todas las lecturas FPS posteriores de la sesión.
-3. **Orden incorrecto en `MainWindow.OnClosing`:** Desregistra señales IPC, eventos del sistema (`SessionSwitch`/`PowerModeChanged`) y dispone `diagnosticMeter` antes de guardar; si el usuario cancela el cierre tras un error de guardado, la aplicación queda parcialmente inoperativa.
-4. **Avisos infinitos en barra de estado (`SafeFiles.Notices`):** `OptimizedTick` lee con `TryPeek` sin desencolar ni expirar avisos, dejando visible el primer error para siempre.
-5. **Colisión de caché de texto `Icon` vs `Text` (`Renderer.DrawText`):** La clave en `texts` omite `IsIcon`, reutilizando la fuente errónea (`Segoe UI` vs `Segoe Fluent Icons`).
-6. **Directorios de respaldo vacíos (`Deployment.Configure`):** Crea `migration-backup-*` vacío al migrar.
-7. **Menú de bandeja duplicado (`MainWindow..ctor`):** Crea un `ContextMenuStrip` que es descartado inmediatamente por `InitPerformance() -> ConfigureTray()`.
-8. **Desbordamiento visual de uptime >24 h (`UpdateDiagnostics`):** Usa formato `hh\:mm\:ss`, reiniciando horas al pasar de 24 horas.
-9. **Nombres reservados Windows no bloqueados (`Store.Resolve`):** Permite rutas como `CON.png` o `NUL`.
-10. **Instalador con ruta personal acoplada:** El script interno del `Setup.exe` v4.0.0 apuntaba a una ruta personal del escritorio.
+1. ~~`Startup.Scheduled(false)` (`FileNotFoundException`)~~ → Corregido con `IsTaskMissingException` cubriendo `FileNotFoundException` y `COMException (0x80070002)` `[TEST]`.
+2. ~~Bloqueo permanente ETW tras eventos perdidos~~ → Corregido con seguimiento delta (`lastEventsLost`) y recuperación automática `[TEST]`.
+3. ~~Orden incorrecto en `MainWindow.OnClosing`~~ → Corregido guardando antes de desregistrar señales y eventos `[TEST compilación]`.
+4. ~~Avisos infinitos en barra de estado~~ → Corregido con TTL automático y `DismissNotice()` `[TEST]`.
+5. ~~Colisión de caché de texto `Icon` vs `Text`~~ → Corregido diferenciando `Kind == "Icon"` en `DrawText` `[TEST]`.
+6. ~~Directorios de respaldo vacíos en `Deployment`~~ → Corregido creando respaldo solo si hay archivos reales migrados `[TEST]`.
+7. ~~Menú de bandeja duplicado en `MainWindow..ctor`~~ → Eliminado el menú previo a `ConfigureTray()`.
+8. ~~Desbordamiento visual de uptime >24 h~~ → Corregido prefijo de días cuando `TotalDays >= 1`.
+9. ~~Nombres reservados Windows no bloqueados en `Store.Resolve`~~ → Bloqueados (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`9`, `LPT1`–`9`) `[TEST]`.
+10. **Instalador con ruta personal acoplada (`Setup.exe` v4.0.0):** Pendiente de sustituir mediante `installer/NOVA.Studio.iss` portable en **Fase 8**.
 
 ## Limitaciones ambientales conocidas
 
