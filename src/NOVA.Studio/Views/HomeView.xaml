@@ -70,7 +70,15 @@
                                  Background="Transparent"
                                  BorderThickness="0"
                                  MaxHeight="300"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                  MouseDoubleClick="OnRecentDoubleClick">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Padding" Value="4,3" />
+                                    <Setter Property="Background" Value="Transparent" />
+                                </Style>
+                            </ListBox.ItemContainerStyle>
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="2,3" LastChildFill="True">

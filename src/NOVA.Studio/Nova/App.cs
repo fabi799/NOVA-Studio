@@ -23,6 +23,13 @@ public static class App
 		{
 			NativeLoader.Secure();
 			System.Windows.Forms.Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+			int shotIdx = Array.IndexOf(args, "--audit-screenshots");
+			string? screenshotDir = (shotIdx >= 0 && shotIdx + 1 < args.Length) ? args[shotIdx + 1] : null;
+			if (!string.IsNullOrEmpty(screenshotDir))
+			{
+				Store.Root = Path.Combine(Path.GetTempPath(), "nova_visual_audit_" + Guid.NewGuid().ToString("N")[..8]);
+				RuntimeState.Testing = true;
+			}
 			Directory.SetCurrentDirectory(AppContext.BaseDirectory);
 			Store.Init();
 			if (args.Contains("--install-config"))
@@ -104,7 +111,11 @@ public static class App
 			}
 			RenderOptions.ProcessRenderMode = (RuntimeState.Options.SoftwareRender ? RenderMode.SoftwareOnly : RenderMode.Default);
 			MainWindow window = new MainWindow();
-			if (!RuntimeState.ShowAtLaunch && LaunchPolicy.Hidden(args, RuntimeState.Options.StartHidden))
+			if (!string.IsNullOrEmpty(screenshotDir))
+			{
+				window.Loaded += async (_, _) => await window.RunVisualAuditAsync(screenshotDir);
+			}
+			else if (!RuntimeState.ShowAtLaunch && LaunchPolicy.Hidden(args, RuntimeState.Options.StartHidden))
 			{
 				window.ShowInTaskbar = false;
 				window.Opacity = 0.0;
