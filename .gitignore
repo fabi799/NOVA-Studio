@@ -1,0 +1,14 @@
+# Binary / compiled / installer artifacts from original environment
+Setup.exe
+NOVA Studio/
+*.nova
+
+# .NET build artifacts
+bin/
+obj/
+publish/
+TestResults/
+*.user
+*.suo
+.vs/
+BenchmarkDotNet.Artifacts/

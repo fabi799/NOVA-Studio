@@ -1,0 +1,563 @@
+using System;
+using System.Buffers;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Nova;
+
+public sealed class Renderer
+{
+	private sealed record Frames(BitmapSource[] Images, int[] Delays, int Total);
+
+	private RenderTargetBitmap? reusable;
+
+	private readonly Dictionary<string, Frames> images = new Dictionary<string, Frames>();
+
+	private readonly Dictionary<string, FormattedText> texts = new Dictionary<string, FormattedText>();
+
+	private readonly Dictionary<string, DrawingGroup> staticLayers = new Dictionary<string, DrawingGroup>();
+
+	private RenderTargetBitmap? background;
+
+	private string backgroundKey = "";
+
+	private readonly Dictionary<string, long> failedImages = new Dictionary<string, long>();
+
+	private static readonly Dictionary<string, Brush> brushCache = new Dictionary<string, Brush>();
+
+	public void Invalidate()
+	{
+		staticLayers.Clear();
+		background = null;
+		failedImages.Clear();
+	}
+
+	public int VisualInterval(Project p)
+	{
+		int num = 60000;
+		foreach (string item in Store.References(p))
+		{
+			if (item.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+			{
+				Image(item);
+				if (images.TryGetValue(item, out Frames value))
+				{
+					num = Math.Min(num, value.Delays.Min());
+				}
+			}
+		}
+		foreach (Layer layer in p.Layers)
+		{
+			if (layer.Visible)
+			{
+				if (layer.Kind == "Analog")
+				{
+					num = Math.Min(num, 1000);
+				}
+				else if (layer.Kind == "Clock")
+				{
+					int val;
+					if (layer.Text.Contains('f'))
+					{
+						val = 16;
+					}
+					else if (layer.Text.Contains('s') || new ReadOnlySpan<string>(new string[9] { "T", "F", "G", "o", "O", "r", "R", "u", "U" }).Contains(layer.Text))
+					{
+						val = 1000;
+					}
+					else
+					{
+						val = ((layer.Text.Contains('m') || layer.Text == "t" || layer.Text == "g") ? 1000 : 60000);
+					}
+					num = Math.Min(num, val);
+				}
+			}
+		}
+		return num;
+	}
+
+	public long AnimationStamp(Project p)
+	{
+		long num = 0L;
+		foreach (string item in Store.References(p))
+		{
+			if (!item.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+			{
+				continue;
+			}
+			Image(item);
+			if (images.TryGetValue(item, out Frames value))
+			{
+				long num2 = Environment.TickCount64 % value.Total;
+				int num3 = 0;
+				while (num3 < value.Delays.Length - 1 && num2 >= value.Delays[num3])
+				{
+					num2 -= value.Delays[num3++];
+				}
+				num = num * 397 + num3;
+			}
+		}
+		foreach (Layer layer in p.Layers)
+		{
+			if (layer.Visible)
+			{
+				if (layer.Kind == "Analog")
+				{
+					num = num * 397 + DateTime.Now.Second;
+				}
+				else if (layer.Kind == "Clock")
+				{
+					num = num * 397 + Clock(layer.Text).GetHashCode();
+				}
+			}
+		}
+		return num;
+	}
+
+	public static Brush Brush(string c)
+	{
+		lock (brushCache)
+		{
+			if (brushCache.TryGetValue(c, out Brush value))
+			{
+				return value;
+			}
+		}
+		try
+		{
+			SolidColorBrush solidColorBrush = (SolidColorBrush)new BrushConverter().ConvertFromString(c);
+			solidColorBrush.Freeze();
+			lock (brushCache)
+			{
+				if (brushCache.Count > 256)
+				{
+					brushCache.Clear();
+				}
+				brushCache[c] = solidColorBrush;
+			}
+			return solidColorBrush;
+		}
+		catch (Exception e)
+		{
+			Store.Log(e);
+			return Brushes.Transparent;
+		}
+	}
+
+	public bool Animated(Project p)
+	{
+		if (!Store.References(p).Any((string a) => a.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)))
+		{
+			return p.Layers.Any((Layer l) => l.Visible && (l.Kind == "Clock" || l.Kind == "Analog"));
+		}
+		return true;
+	}
+
+	private BitmapSource? Image(string asset)
+	{
+		if (string.IsNullOrEmpty(asset))
+		{
+			return null;
+		}
+		if (failedImages.TryGetValue(asset, out var value) && Environment.TickCount64 < value)
+		{
+			return null;
+		}
+		try
+		{
+			if (!images.TryGetValue(asset, out Frames value2))
+			{
+				if (images.Count >= 8)
+				{
+					images.Clear();
+				}
+				if (asset.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+				{
+					if (images.Count > 8)
+					{
+						images.Clear();
+					}
+					(BitmapSource[], int[]) tuple = GifFrames.Decode(Store.Resolve(asset));
+					TrimImages(tuple.Item1);
+					images[asset] = new Frames(tuple.Item1, tuple.Item2, tuple.Item2.Sum());
+					return Image(asset);
+				}
+				SafeFiles.Image(Store.Resolve(asset));
+				using FileStream bitmapStream = File.OpenRead(Store.Resolve(asset));
+				BitmapDecoder bitmapDecoder = BitmapDecoder.Create(bitmapStream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+				if (bitmapDecoder.Frames[0].PixelWidth > 8192 || bitmapDecoder.Frames[0].PixelHeight > 8192 || bitmapDecoder.Frames.Count > 600)
+				{
+					throw new InvalidDataException("Imagen demasiado grande.");
+				}
+				BitmapFrame bitmapFrame = bitmapDecoder.Frames[0];
+				BitmapSource bitmapSource = bitmapFrame;
+				if (Math.Max(bitmapFrame.PixelWidth, bitmapFrame.PixelHeight) > 960)
+				{
+					double num = 960.0 / (double)Math.Max(bitmapFrame.PixelWidth, bitmapFrame.PixelHeight);
+					bitmapSource = new WriteableBitmap(new TransformedBitmap(bitmapFrame, new ScaleTransform(num, num)));
+					bitmapSource.Freeze();
+				}
+				BitmapSource[] array = new BitmapSource[1] { bitmapSource };
+				int[] array2 = new int[1] { 1000 };
+				BitmapSource[] array3 = array;
+				for (int i = 0; i < array3.Length; i++)
+				{
+					array3[i].Freeze();
+				}
+				TrimImages(array);
+				value2 = (images[asset] = new Frames(array, array2, array2.Sum()));
+			}
+			long num2 = Environment.TickCount64 % value2.Total;
+			int num3 = 0;
+			while (num3 < value2.Delays.Length - 1 && num2 >= value2.Delays[num3])
+			{
+				num2 -= value2.Delays[num3++];
+			}
+			return value2.Images[num3];
+		}
+		catch (Exception ex)
+		{
+			Store.Log(ex);
+			SafeFiles.Notice("No se pudo cargar la imagen «" + asset + "»: " + ex.Message);
+			failedImages[asset] = Environment.TickCount64 + 30000;
+			return null;
+		}
+	}
+
+	private void TrimImages(BitmapSource[] added)
+	{
+		long num = added.Sum((BitmapSource f) => (long)f.PixelWidth * (long)f.PixelHeight * 4);
+		long num2 = images.Values.Sum((Frames f) => f.Images.Sum((BitmapSource i) => (long)i.PixelWidth * (long)i.PixelHeight * 4));
+		if (num + num2 > 48000000)
+		{
+			images.Clear();
+		}
+	}
+
+	private void Picture(DrawingContext dc, string asset, Rect rect)
+	{
+		BitmapSource bitmapSource = Image(asset);
+		if (bitmapSource != null)
+		{
+			double num = Math.Max(rect.Width / (double)bitmapSource.PixelWidth, rect.Height / (double)bitmapSource.PixelHeight);
+			double num2 = (double)bitmapSource.PixelWidth * num;
+			double num3 = (double)bitmapSource.PixelHeight * num;
+			dc.PushClip(new RectangleGeometry(rect));
+			dc.DrawImage(bitmapSource, new Rect(rect.X + (rect.Width - num2) / 2.0, rect.Y + (rect.Height - num3) / 2.0, num2, num3));
+			dc.Pop();
+		}
+	}
+
+	public RenderTargetBitmap Render(Project p, Sensors sensors, bool reuse = false)
+	{
+		if (!reuse)
+		{
+			staticLayers.Clear();
+		}
+		DrawingVisual drawingVisual = new DrawingVisual();
+		using (DrawingContext drawingContext = drawingVisual.RenderOpen())
+		{
+			string text = p.Background + "|" + p.BackgroundAsset + "|" + p.Width + "|" + p.Height;
+			if (!p.BackgroundAsset.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+			{
+				if (background == null || backgroundKey != text)
+				{
+					DrawingVisual drawingVisual2 = new DrawingVisual();
+					using (DrawingContext drawingContext2 = drawingVisual2.RenderOpen())
+					{
+						drawingContext2.DrawRectangle(Brushes.Black, null, new Rect(0.0, 0.0, p.Width, p.Height));
+						drawingContext2.DrawRectangle(Brush(p.Background), null, new Rect(0.0, 0.0, p.Width, p.Height));
+						Picture(drawingContext2, p.BackgroundAsset, new Rect(0.0, 0.0, p.Width, p.Height));
+					}
+					background = new RenderTargetBitmap(p.Width, p.Height, 96.0, 96.0, PixelFormats.Pbgra32);
+					background.Render(drawingVisual2);
+					background.Freeze();
+					backgroundKey = text;
+				}
+				drawingContext.DrawImage(background, new Rect(0.0, 0.0, p.Width, p.Height));
+			}
+			else
+			{
+				drawingContext.DrawRectangle(Brushes.Black, null, new Rect(0.0, 0.0, p.Width, p.Height));
+				drawingContext.DrawRectangle(Brush(p.Background), null, new Rect(0.0, 0.0, p.Width, p.Height));
+				Picture(drawingContext, p.BackgroundAsset, new Rect(0.0, 0.0, p.Width, p.Height));
+			}
+			drawingContext.PushClip(new RectangleGeometry(new Rect(0.0, 0.0, p.Width, p.Height)));
+			foreach (Layer item in p.Layers.Where((Layer l) => l.Visible))
+			{
+				drawingContext.PushOpacity(item.Opacity);
+				drawingContext.PushTransform(new RotateTransform(item.Rotation, item.X + item.Width / 2.0, item.Y + item.Height / 2.0));
+				drawingContext.PushTransform(new TranslateTransform(item.X, item.Y));
+				bool flag;
+				switch (item.Kind)
+				{
+				case "Text":
+				case "Icon":
+				case "Rectangle":
+				case "Ellipse":
+				case "Line":
+					flag = true;
+					break;
+				default:
+					flag = false;
+					break;
+				}
+				if (flag)
+				{
+					if (!staticLayers.TryGetValue(item.Id, out DrawingGroup value))
+					{
+						value = new DrawingGroup();
+						using (DrawingContext dc = value.Open())
+						{
+							Draw(dc, item, sensors);
+						}
+						value.Freeze();
+						staticLayers[item.Id] = value;
+					}
+					drawingContext.DrawDrawing(value);
+				}
+				else
+				{
+					Draw(drawingContext, item, sensors);
+				}
+				drawingContext.Pop();
+				drawingContext.Pop();
+				drawingContext.Pop();
+			}
+			drawingContext.Pop();
+		}
+		RenderTargetBitmap renderTargetBitmap;
+		if (reuse)
+		{
+			renderTargetBitmap = ((reusable != null && reusable.PixelWidth == p.Width && reusable.PixelHeight == p.Height) ? reusable : (reusable = new RenderTargetBitmap(p.Width, p.Height, 96.0, 96.0, PixelFormats.Pbgra32)));
+		}
+		else
+		{
+			renderTargetBitmap = new RenderTargetBitmap(p.Width, p.Height, 96.0, 96.0, PixelFormats.Pbgra32);
+		}
+		if (reuse)
+		{
+			renderTargetBitmap.Clear();
+		}
+		renderTargetBitmap.Render(drawingVisual);
+		if (!reuse)
+		{
+			renderTargetBitmap.Freeze();
+		}
+		return renderTargetBitmap;
+	}
+
+	private void Draw(DrawingContext dc, Layer l, Sensors sensors)
+	{
+		Rect rect = new Rect(0.0, 0.0, l.Width, l.Height);
+		Reading reading = sensors.Get(l.Sensor);
+		double? v = sensors.Visual(l.Sensor);
+		string color = l.Color;
+		double? num = reading?.Value;
+		if (num.HasValue)
+		{
+			double valueOrDefault = num.GetValueOrDefault();
+			foreach (Rule item in l.Rules.OrderBy((Rule r) => r.Above))
+			{
+				if (valueOrDefault >= item.Above)
+				{
+					color = item.Color;
+				}
+			}
+		}
+		Brush brush = Brush(color);
+		Pen pen = new Pen(brush, Math.Max(0.0, l.Stroke));
+		double num2 = (v.HasValue ? Math.Clamp(v.Value / Math.Max(0.0001, l.Maximum), 0.0, 1.0) : 0.0);
+		if (l.Shadow > 0.0)
+		{
+			dc.PushOpacity(0.2);
+			dc.DrawRoundedRectangle(Brushes.Black, null, new Rect(l.Shadow, l.Shadow, l.Width, l.Height), l.Radius, l.Radius);
+			dc.Pop();
+		}
+		switch (l.Kind)
+		{
+		case "Image":
+			Picture(dc, l.Asset, rect);
+			break;
+		case "Rectangle":
+			dc.DrawRoundedRectangle(Brush(l.Fill), pen, rect, l.Radius, l.Radius);
+			break;
+		case "Ellipse":
+			dc.DrawEllipse(Brush(l.Fill), pen, new Point(l.Width / 2.0, l.Height / 2.0), l.Width / 2.0, l.Height / 2.0);
+			break;
+		case "Line":
+			dc.DrawLine(pen, new Point(0.0, 0.0), new Point(l.Width, l.Height));
+			break;
+		case "Bar":
+			dc.DrawRoundedRectangle(Brush(l.Fill), null, rect, l.Radius, l.Radius);
+			dc.DrawRoundedRectangle(brush, null, new Rect(0.0, 0.0, l.Width * num2, l.Height), l.Radius, l.Radius);
+			if (!v.HasValue)
+			{
+				DrawText(dc, "N/D", l, brush);
+			}
+			break;
+		case "Gauge":
+		{
+			double num3 = Math.Max(1.0, Math.Min(l.Width, l.Height) / 2.0 - l.Stroke);
+			Point center = new Point(l.Width / 2.0, l.Height / 2.0);
+			dc.DrawEllipse(null, new Pen(Brush(l.Fill), Math.Max(1.0, l.Stroke)), center, num3, num3);
+			if (num2 > 0.0)
+			{
+				double num4 = Math.Min(0.99999, num2) * Math.PI * 2.0;
+				StreamGeometry streamGeometry = new StreamGeometry();
+				using (StreamGeometryContext streamGeometryContext = streamGeometry.Open())
+				{
+					streamGeometryContext.BeginFigure(new Point(center.X, center.Y - num3), isFilled: false, isClosed: false);
+					streamGeometryContext.ArcTo(new Point(center.X + Math.Sin(num4) * num3, center.Y - Math.Cos(num4) * num3), new Size(num3, num3), 0.0, num4 > Math.PI, SweepDirection.Clockwise, isStroked: true, isSmoothJoin: false);
+				}
+				dc.DrawGeometry(null, new Pen(brush, Math.Max(1.0, l.Stroke)), streamGeometry);
+			}
+			DrawText(dc, Number(v, l, reading), l, brush);
+			break;
+		}
+		case "Chart":
+		{
+			dc.DrawRectangle(Brush(l.Fill), null, rect);
+			double[] array = (((object)reading == null || !reading.Value.HasValue) ? Array.Empty<double>() : sensors.Trail(l.Sensor));
+			if (array.Length > 1)
+			{
+				StreamGeometry streamGeometry2 = new StreamGeometry();
+				using (StreamGeometryContext streamGeometryContext2 = streamGeometry2.Open())
+				{
+					streamGeometryContext2.BeginFigure(new Point(0.0, l.Height * (1.0 - Math.Clamp(array[0] / Math.Max(0.001, l.Maximum), 0.0, 1.0))), isFilled: false, isClosed: false);
+					for (int num5 = 1; num5 < array.Length; num5++)
+					{
+						streamGeometryContext2.LineTo(new Point((double)num5 * l.Width / (double)(array.Length - 1), l.Height * (1.0 - Math.Clamp(array[num5] / Math.Max(0.001, l.Maximum), 0.0, 1.0))), isStroked: true, isSmoothJoin: false);
+					}
+				}
+				dc.DrawGeometry(null, pen, streamGeometry2);
+			}
+			else
+			{
+				DrawText(dc, "N/D", l, brush);
+			}
+			break;
+		}
+		case "Analog":
+		{
+			double num6 = Math.Min(l.Width, l.Height) / 2.0 - 2.0;
+			Point point = new Point(l.Width / 2.0, l.Height / 2.0);
+			dc.DrawEllipse(Brush(l.Fill), pen, point, num6, num6);
+			for (int num7 = 0; num7 < 12; num7++)
+			{
+				double num8 = (double)num7 * Math.PI / 6.0;
+				dc.DrawLine(pen, new Point(point.X + Math.Sin(num8) * num6 * 0.87, point.Y - Math.Cos(num8) * num6 * 0.87), new Point(point.X + Math.Sin(num8) * num6 * 0.94, point.Y - Math.Cos(num8) * num6 * 0.94));
+			}
+			DateTime now = DateTime.Now;
+			Hand(dc, point, num6 * 0.5, ((double)(now.Hour % 12) + (double)now.Minute / 60.0) * Math.PI / 6.0, brush, 3.0);
+			Hand(dc, point, num6 * 0.75, (double)now.Minute * Math.PI / 30.0, brush, 2.0);
+			Hand(dc, point, num6 * 0.8, (double)now.Second * Math.PI / 30.0, Brush("#7ca9b8"), 1.0);
+			break;
+		}
+		default:
+		{
+			string s;
+			if (l.Kind == "Sensor")
+			{
+				s = Number(v, l, reading);
+			}
+			else
+			{
+				s = ((l.Kind == "Clock") ? Clock(l.Text) : l.Text);
+			}
+			DrawText(dc, s, l, brush);
+			break;
+		}
+		}
+	}
+
+	private static void Hand(DrawingContext dc, Point p, double r, double angle, Brush b, double width)
+	{
+		dc.DrawLine(new Pen(b, width), p, new Point(p.X + Math.Sin(angle) * r, p.Y - Math.Cos(angle) * r));
+	}
+
+	private static string Clock(string format)
+	{
+		try
+		{
+			return DateTime.Now.ToString(format, CultureInfo.CurrentCulture);
+		}
+		catch
+		{
+			return "Formato inválido";
+		}
+	}
+
+	private static string Number(double? v, Layer l, Reading? reading)
+	{
+		if (!v.HasValue)
+		{
+			return "N/D";
+		}
+		try
+		{
+			return v.Value.ToString(l.Format, CultureInfo.CurrentCulture) + (string.IsNullOrEmpty(l.Unit) ? "" : (" " + l.Unit));
+		}
+		catch
+		{
+			return "Formato inválido";
+		}
+	}
+
+	private void DrawText(DrawingContext dc, string s, Layer l, Brush brush)
+	{
+		string key = s + "|" + l.Font + "|" + l.FontSize + "|" + brush?.ToString() + "|" + l.Width;
+		if (!texts.TryGetValue(key, out FormattedText value))
+		{
+			value = new FormattedText(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface((l.Kind == "Icon") ? "Segoe Fluent Icons" : l.Font), Math.Clamp(l.FontSize, 1.0, 512.0), brush, 1.0)
+			{
+				MaxTextWidth = Math.Max(1.0, l.Width),
+				Trimming = TextTrimming.CharacterEllipsis
+			};
+			if (texts.Count > 600)
+			{
+				texts.Clear();
+			}
+			texts[key] = value;
+		}
+		double x;
+		if (l.Align == "Center")
+		{
+			x = (l.Width - value.Width) / 2.0;
+		}
+		else
+		{
+			x = ((l.Align == "Right") ? (l.Width - value.Width) : 0.0);
+		}
+		dc.PushClip(new RectangleGeometry(new Rect(0.0, 0.0, l.Width, l.Height)));
+		dc.DrawText(value, new Point(x, Math.Max(0.0, (l.Height - value.Height) / 2.0)));
+		dc.Pop();
+	}
+
+	public static byte[] RentPixels(BitmapSource frame)
+	{
+		byte[] array = ArrayPool<byte>.Shared.Rent(frame.PixelWidth * frame.PixelHeight * 4);
+		frame.CopyPixels(array, frame.PixelWidth * 4, 0);
+		return array;
+	}
+
+	public static byte[] Pixels(BitmapSource frame)
+	{
+		byte[] array = new byte[frame.PixelWidth * frame.PixelHeight * 4];
+		frame.CopyPixels(array, frame.PixelWidth * 4, 0);
+		return array;
+	}
+
+	public static void Save(BitmapSource frame, string path)
+	{
+		using FileStream stream = File.Create(path);
+		PngBitmapEncoder pngBitmapEncoder = new PngBitmapEncoder();
+		pngBitmapEncoder.Frames.Add(BitmapFrame.Create(frame));
+		pngBitmapEncoder.Save(stream);
+	}
+}
