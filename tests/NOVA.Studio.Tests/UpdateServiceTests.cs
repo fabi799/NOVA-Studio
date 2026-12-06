@@ -100,4 +100,66 @@ public sealed class UpdateServiceTests
             TestHelpers.CleanupRoot(root);
         }
     }
+
+    [TestMethod]
+    public void SemVerComparisonHandlesStableRcPrereleaseDowngradeAndMalformedTags()
+    {
+        // Ordering: alpha < beta < rc.2 < rc.4 < rc.10 < stable
+        Assert.IsTrue(SemVersion.TryParse("v5.0.0-alpha.1", out SemVersion alpha1));
+        Assert.IsTrue(SemVersion.TryParse("v5.0.0-beta.1", out SemVersion beta1));
+        Assert.IsTrue(SemVersion.TryParse("v5.0.0-rc.2", out SemVersion rc2));
+        Assert.IsTrue(SemVersion.TryParse("v5.0.0-rc.4", out SemVersion rc4));
+        Assert.IsTrue(SemVersion.TryParse("v5.0.0-rc.10", out SemVersion rc10));
+        Assert.IsTrue(SemVersion.TryParse("v5.0.0", out SemVersion stable));
+        Assert.IsTrue(SemVersion.TryParse("5.0.0+build.123", out SemVersion withBuild));
+
+        Assert.IsTrue(alpha1 < beta1);
+        Assert.IsTrue(beta1 < rc2);
+        Assert.IsTrue(rc2 < rc4);
+        Assert.IsTrue(rc4 < rc10, "Numeric prerelease identifiers must compare numerically (rc.4 < rc.10)");
+        Assert.IsTrue(rc10 < stable, "Stable release must outrank any prerelease of same version");
+        Assert.AreEqual(0, stable.CompareTo(withBuild), "Build metadata must be ignored for precedence");
+
+        // Malformed tags must be rejected
+        string[] malformed = ["", " ", "v", "abc", "5.0.0-", "5.0..1", "5.-1.0", "1.2.3-rc..1", "1.2.3+"];
+        foreach (string bad in malformed)
+        {
+            Assert.IsFalse(SemVersion.TryParse(bad, out _), $"Malformed tag should fail parsing: '{bad}'");
+        }
+
+        // Release selection: RC -> newer RC (Experimental), RC -> Stable (both channels), no downgrades
+        const string rcFeed = """
+        [
+          { "tag_name": "v5.0.0-rc.4", "draft": false, "prerelease": true, "body": "rc4", "assets": [] },
+          { "tag_name": "v5.0.0-rc.10", "draft": false, "prerelease": true, "body": "rc10", "assets": [] },
+          { "tag_name": "not-a-version", "draft": false, "prerelease": false, "body": "bad", "assets": [] }
+        ]
+        """;
+
+        UpdateReleaseInfo? rcUpgrade = UpdateService.ParseReleasesJson(rcFeed, rc4, ReleaseChannel.Experimental);
+        Assert.IsNotNull(rcUpgrade);
+        Assert.AreEqual("v5.0.0-rc.10", rcUpgrade.TagName);
+
+        // Stable channel ignores prereleases even when running RC
+        Assert.IsNull(UpdateService.ParseReleasesJson(rcFeed, rc4, ReleaseChannel.Stable));
+
+        // Stable 5.0.0 must NOT downgrade to 5.0.0-rc.10 even on Experimental
+        Assert.IsNull(UpdateService.ParseReleasesJson(rcFeed, stable, ReleaseChannel.Experimental));
+
+        // RC 5.0.0-rc.10 MUST upgrade to 5.0.0 Stable on both Stable and Experimental
+        const string stableFeed = """
+        [
+          { "tag_name": "v5.0.0", "draft": false, "prerelease": false, "body": "stable", "assets": [] },
+          { "tag_name": "v5.0.0-rc.10", "draft": false, "prerelease": true, "body": "rc10", "assets": [] }
+        ]
+        """;
+        UpdateReleaseInfo? rcToStable = UpdateService.ParseReleasesJson(stableFeed, rc10, ReleaseChannel.Stable);
+        Assert.IsNotNull(rcToStable);
+        Assert.AreEqual("v5.0.0", rcToStable.TagName);
+
+        // Assembly informational version reads 5.0.0-rc.5 cleanly
+        SemVersion appVer = UpdateService.GetCurrentAppVersion(typeof(Nova.App).Assembly);
+        Assert.AreEqual(5, appVer.Major);
+        Assert.AreEqual("rc.5", appVer.Prerelease);
+    }
 }

@@ -192,9 +192,17 @@ public partial class SettingsView : UserControl
             return;
         }
 
-        MigrationService.RestoreBackup(Store.Root, latest);
-        LoadFromRuntime();
-        SafeFiles.Notice("Copia restaurada: " + Path.GetFileName(latest), TimeSpan.FromSeconds(5));
+        try
+        {
+            MigrationService.RestoreBackup(Store.Root, latest);
+            host.ReloadAfterBackupRestore();
+            SafeFiles.Notice("Copia restaurada y recargada: " + Path.GetFileName(latest), TimeSpan.FromSeconds(5));
+        }
+        catch (Exception ex)
+        {
+            Store.Log(ex);
+            SafeFiles.Notice("No se pudo restaurar la copia: " + ex.Message, TimeSpan.FromSeconds(6));
+        }
         host.Shell.RefreshNotice();
     }
 
@@ -211,11 +219,11 @@ public partial class SettingsView : UserControl
         UpdateStatusText.Text = $"Consultando NOVA-Studio-Releases ({channel})...";
         try
         {
-            Version current = typeof(SettingsView).Assembly.GetName().Version ?? new Version(5, 0, 0);
+            SemVersion current = UpdateService.GetCurrentAppVersion(typeof(SettingsView).Assembly);
             UpdateReleaseInfo? release = await UpdateService.CheckForUpdatesAsync(current, channel);
             if (release == null)
             {
-                UpdateStatusText.Text = $"NOVA Studio {current.Major}.{current.Minor}.{current.Build} está actualizado (canal {channel}).";
+                UpdateStatusText.Text = $"NOVA Studio {current} está actualizado (canal {channel}).";
                 return;
             }
             pendingRelease = release;

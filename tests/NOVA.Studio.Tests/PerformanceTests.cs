@@ -120,6 +120,34 @@ public sealed class PerformanceTests
         }
     }
 
+    [TestMethod]
+    public void FrameSchedulerRespectsConfiguredRenderHzAndGamingFpsWithout250msCap()
+    {
+        PerformanceOptions opts = new();
+        opts.ApplyPreset("Equilibrado"); // RenderHz=30, SendHz=5, AnimationFps=30, GamingFps=10
+
+        // Visible animated at 30 FPS -> ~33 ms (NOT 250 ms / 4 FPS!)
+        int animVisibleMs = FrameScheduler.ComputeMinFrameIntervalMs(opts, visible: true, usbActive: false, animated: true, smoothing: false, gaming: false);
+        Assert.AreEqual(33, animVisibleMs);
+
+        // Visual performance profile at 60 FPS -> 16 ms
+        opts.ApplyPreset("Rendimiento visual");
+        int visual60Ms = FrameScheduler.ComputeMinFrameIntervalMs(opts, visible: true, usbActive: false, animated: true, smoothing: false, gaming: false);
+        Assert.AreEqual(16, visual60Ms);
+
+        // Gaming mode caps animated FPS to GamingFps (20 FPS -> 50 ms)
+        int gamingMs = FrameScheduler.ComputeMinFrameIntervalMs(opts, visible: true, usbActive: false, animated: true, smoothing: false, gaming: true);
+        Assert.AreEqual(50, gamingMs);
+
+        // Hidden with active USB caps render cadence to SendHz (15 Hz -> 66 ms)
+        int hiddenUsbMs = FrameScheduler.ComputeMinFrameIntervalMs(opts, visible: false, usbActive: true, animated: true, smoothing: false, gaming: false);
+        Assert.AreEqual(66, hiddenUsbMs);
+
+        // Hidden idle tick stays at 2000 ms to preserve ~0% idle CPU
+        int idleTickMs = FrameScheduler.ComputeTickIntervalMs(opts, visible: false, usbActive: false, simSensors: false, animated: false, smoothing: false, gaming: false, isEditor: false);
+        Assert.AreEqual(FrameScheduler.IdleHiddenTickMs, idleTickMs);
+    }
+
     private static void PaintBox(byte[] buf, int strideW, int x, int y, int w, int h, byte b, byte g, byte r)
     {
         for (int row = y; row < y + h; row++)

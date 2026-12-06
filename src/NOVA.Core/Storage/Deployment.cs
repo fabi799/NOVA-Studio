@@ -12,8 +12,8 @@ public static class Deployment
 		if (Enabled("--migrate"))
 		{
 			int num = Array.IndexOf(args, "--migrate");
-			string text = Path.Combine(args[num + 1], "data");
-			if (Directory.Exists(text))
+			string text = (num >= 0 && num + 1 < args.Length) ? Path.Combine(args[num + 1], "data") : "";
+			if (!string.IsNullOrEmpty(text) && Directory.Exists(text))
 			{
 				string? backupRoot = null;
 				foreach (string item in Directory.EnumerateFiles(text, "*", new EnumerationOptions

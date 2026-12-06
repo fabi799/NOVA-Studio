@@ -81,4 +81,56 @@ public sealed class AppRuntimeTests
             Assert.IsTrue(keys.Contains(res), $"Missing required embedded WPF BAML resource: {res}");
         }
     }
+
+    [TestMethod]
+    public async Task AppRuntimeReloadFromDiskUpdatesMemoryAndSaveOnCloseDoesNotOverwriteRestore()
+    {
+        string root = TestHelpers.CreateIsolatedRoot("nova_reload_");
+        try
+        {
+            using AppRuntime runtime = new(portFactory: _ => new FakePort(), portDetector: () => null, startSensors: false);
+            runtime.Preferences.Brightness = 42;
+            runtime.Preferences.Light = true;
+            RuntimeState.Options.SendHz = 6;
+            runtime.Project.Name = "BackupOriginal";
+            runtime.SavePreferences();
+            runtime.SavePerformance();
+            runtime.SaveRecovery();
+
+            string backupDir = MigrationService.CreateBackup(root, "snap");
+
+            // Mutate in-memory + disk state
+            runtime.Preferences.Brightness = 95;
+            runtime.Preferences.Light = false;
+            RuntimeState.Options.SendHz = 18;
+            runtime.Project.Name = "ModifiedAfterBackup";
+            runtime.SavePreferences();
+            runtime.SavePerformance();
+            runtime.SaveRecovery();
+
+            // Restore and reload in-memory AppRuntime
+            MigrationService.RestoreBackup(root, backupDir);
+            runtime.ReloadFromDisk();
+
+            Assert.AreEqual(42, runtime.Preferences.Brightness);
+            Assert.IsTrue(runtime.Preferences.Light);
+            Assert.AreEqual(6, RuntimeState.Options.SendHz);
+            Assert.AreEqual("BackupOriginal", runtime.Project.Name);
+
+            // Simulate clean shutdown saving state back to disk: must NOT overwrite restored values
+            runtime.SavePreferences();
+            runtime.SavePerformance();
+            runtime.SaveRecovery();
+
+            Assert.AreEqual(42, Configuration.Preferences().Brightness);
+            Assert.AreEqual(6, Configuration.Performance().SendHz);
+            Assert.AreEqual("BackupOriginal", Store.Load(Path.Combine(root, "autosave.json")).Name);
+
+            await runtime.DisposeAsync();
+        }
+        finally
+        {
+            TestHelpers.CleanupRoot(root);
+        }
+    }
 }

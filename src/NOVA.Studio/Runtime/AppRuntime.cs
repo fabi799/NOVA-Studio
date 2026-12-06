@@ -11,6 +11,7 @@ namespace Nova;
 public sealed class AppRuntime : IAsyncDisposable, IDisposable
 {
     private readonly object meterGate = new();
+    private readonly object saveGate = new();
     private ProcessMeter? diagnosticMeter;
     private bool disposed;
 
@@ -101,25 +102,59 @@ public sealed class AppRuntime : IAsyncDisposable, IDisposable
 
     public void SaveRecovery()
     {
-        Store.Save(Project, Path.Combine(Store.Root, "autosave.json"));
+        lock (saveGate)
+        {
+            Store.Save(Project, Path.Combine(Store.Root, "autosave.json"));
+        }
     }
 
     public void SavePreferences()
     {
-        Configuration.Normalize(Preferences);
-        Sensors.Interval = Preferences.SensorMs;
-        Store.Atomic(Path.Combine(Store.Root, "settings.json"), Store.Serialize(Preferences));
-        Device.Notify();
+        lock (saveGate)
+        {
+            Configuration.Normalize(Preferences);
+            Sensors.Interval = Preferences.SensorMs;
+            Store.Atomic(Path.Combine(Store.Root, "settings.json"), Store.Serialize(Preferences));
+            Device.Settings = Preferences;
+            Device.Notify();
+        }
     }
 
     public void SavePerformance()
     {
-        Configuration.Normalize(RuntimeState.Options);
-        RuntimeState.PublishOptions();
-        Sensors.RefreshIntervals();
-        Store.Atomic(Path.Combine(Store.Root, "performance.json"), Store.Serialize(RuntimeState.Options));
-        EnvironmentPolicy.Priority();
-        Device.Notify();
+        lock (saveGate)
+        {
+            Configuration.Normalize(RuntimeState.Options);
+            RuntimeState.PublishOptions();
+            Sensors.RefreshIntervals();
+            Store.Atomic(Path.Combine(Store.Root, "performance.json"), Store.Serialize(RuntimeState.Options));
+            EnvironmentPolicy.Priority();
+            Device.Notify();
+        }
+    }
+
+    /// <summary>
+    /// Reloads Preferences, PerformanceOptions, and active Project from disk (e.g. after MigrationService.RestoreBackup)
+    /// so in-memory state matches restored files and clean shutdown never overwrites them.
+    /// </summary>
+    public void ReloadFromDisk()
+    {
+        lock (saveGate)
+        {
+            Preferences = Configuration.Preferences();
+            RuntimeState.Options = Configuration.Performance();
+            RuntimeState.PublishOptions();
+            Project = LoadInitialProject();
+            CurrentProjectPath = "";
+            Dirty = false;
+            History.Clear();
+            Renderer.Invalidate();
+            Sensors.Interval = Preferences.SensorMs;
+            Sensors.RefreshIntervals();
+            Device.Settings = Preferences;
+            Device.Reconnect();
+            EnvironmentPolicy.Priority();
+        }
     }
 
     public void Dispose()

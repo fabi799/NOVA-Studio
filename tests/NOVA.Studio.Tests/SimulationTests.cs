@@ -148,4 +148,55 @@ public sealed class SimulationTests
 
         Assert.IsTrue(sensors.Trail("cpu.load").Length >= 2);
     }
+
+    [TestMethod]
+    public async Task SuspendSendsScreenOffBeforeClosingAndResumesCleanly()
+    {
+        string root = TestHelpers.CreateIsolatedRoot("nova_susp_");
+        try
+        {
+            RuntimeState.Options.SendHz = 30;
+            RuntimeState.Options.Paused = false;
+            RuntimeState.Options.ScreenOff = false;
+            RuntimeState.OutputOff = false;
+            RuntimeState.Suspended = false;
+
+            using SimulationController sim = new();
+            Preferences prefs = new() { Brightness = 75, Orientation = 0 };
+            using Device dev = sim.CreateSimulatedDevice(prefs);
+
+            byte[] frame = new byte[320 * 480 * 4];
+            for (int i = 0; i < frame.Length; i += 4)
+            {
+                frame[i] = 20;
+                frame[i + 1] = 80;
+                frame[i + 2] = 160;
+                frame[i + 3] = 255;
+            }
+
+            dev.Submit((byte[])frame.Clone(), 320, 480);
+            await TestHelpers.WaitUntilAsync(() => dev.FramesSent >= 1);
+            Assert.IsTrue(sim.VirtualPort.ScreenOn);
+
+            // Trigger Windows suspend -> Device must emit CMD 108 (SCREEN_OFF) before closing port
+            sim.SimulatedSuspended = true;
+            dev.Notify();
+            await TestHelpers.WaitUntilAsync(() => dev.Status.Contains("Suspendido") && !sim.VirtualPort.IsOpen, 3000);
+            Assert.IsFalse(sim.VirtualPort.ScreenOn, "Virtual screen must receive SCREEN_OFF (108) prior to port close on suspend.");
+            Assert.IsTrue(sim.VirtualPort.GetPacketLog().Any(p => p.CommandCode == 108), "Packet log must contain CMD 108 (SCREEN_OFF).");
+
+            // Resume -> Device reopens, sends CMD 109 (SCREEN_ON), and delivers full frame with 0 px diff
+            sim.SimulatedSuspended = false;
+            dev.Notify();
+            frame[0] = 220;
+            dev.Submit((byte[])frame.Clone(), 320, 480);
+            await TestHelpers.WaitUntilAsync(() => dev.FramesSent >= 2 && sim.VirtualPort.ScreenOn, 4000);
+            Assert.IsTrue(sim.VerifyFrameParity(frame, 320, 480).ExactMatch);
+        }
+        finally
+        {
+            RuntimeState.Suspended = false;
+            TestHelpers.CleanupRoot(root);
+        }
+    }
 }

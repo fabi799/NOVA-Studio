@@ -104,16 +104,118 @@ public static class MigrationService
             throw new InvalidDataException("Carpeta de copia de seguridad no válida.");
         }
 
-        foreach (string file in new[] { "settings.json", "performance.json", "autosave.json", "favorites.json", "schema.json" })
+        string[] rootFiles = ["settings.json", "performance.json", "autosave.json", "favorites.json", "schema.json"];
+        List<(string DestPath, string Content)> staged = new();
+
+        // 1. Pre-validate every file in the backup BEFORE mutating live data
+        foreach (string file in rootFiles)
         {
             string src = Path.Combine(fullBackup, file);
+            if (!File.Exists(src)) continue;
+            string content = File.ReadAllText(src);
+            ValidateBackupFile(file, content);
+            staged.Add((Path.Combine(fullRoot, file), content));
+        }
+
+        string projectsBackup = Path.Combine(fullBackup, "projects");
+        if (Directory.Exists(projectsBackup))
+        {
+            string projectsDst = Path.Combine(fullRoot, "projects");
+            foreach (string pf in Directory.GetFiles(projectsBackup, "*.json"))
+            {
+                string content = File.ReadAllText(pf);
+                ValidateBackupProject(content);
+                staged.Add((Path.Combine(projectsDst, Path.GetFileName(pf)), content));
+            }
+        }
+
+        if (staged.Count == 0)
+        {
+            throw new InvalidDataException("La copia de seguridad seleccionada no contiene archivos restaurables.");
+        }
+
+        // 2. Create pre-restore safety snapshot of current live data
+        string? safetyBackup = null;
+        bool hasLive = rootFiles.Any(f => File.Exists(Path.Combine(fullRoot, f)))
+            || (Directory.Exists(Path.Combine(fullRoot, "projects")) && Directory.GetFiles(Path.Combine(fullRoot, "projects"), "*.json").Length > 0);
+        if (hasLive)
+        {
+            safetyBackup = CreateBackup(fullRoot, "pre-restore");
+        }
+
+        // 3. Apply staged files atomically; rollback from safety snapshot on any write failure
+        try
+        {
+            foreach ((string destPath, string content) in staged)
+            {
+                Store.Atomic(destPath, content);
+            }
+        }
+        catch
+        {
+            if (!string.IsNullOrEmpty(safetyBackup) && Directory.Exists(safetyBackup))
+            {
+                try
+                {
+                    RestoreRawUnchecked(fullRoot, safetyBackup, rootFiles);
+                }
+                catch (Exception rbEx)
+                {
+                    Store.Log(rbEx);
+                }
+            }
+            throw;
+        }
+    }
+
+    private static void ValidateBackupFile(string fileName, string content)
+    {
+        try
+        {
+            using JsonDocument _ = JsonDocument.Parse(content);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException($"Archivo de respaldo corrupto ({fileName}): {ex.Message}", ex);
+        }
+
+        if (string.Equals(fileName, "autosave.json", StringComparison.OrdinalIgnoreCase))
+        {
+            ValidateBackupProject(content);
+        }
+        else if (string.Equals(fileName, "settings.json", StringComparison.OrdinalIgnoreCase))
+        {
+            if (JsonSerializer.Deserialize<Preferences>(content, Store.Json) == null)
+                throw new InvalidDataException("settings.json vacío en copia de seguridad.");
+        }
+        else if (string.Equals(fileName, "performance.json", StringComparison.OrdinalIgnoreCase))
+        {
+            if (JsonSerializer.Deserialize<PerformanceOptions>(content, Store.Json) == null)
+                throw new InvalidDataException("performance.json vacío en copia de seguridad.");
+        }
+    }
+
+    private static void ValidateBackupProject(string content)
+    {
+        Project? proj = JsonSerializer.Deserialize<Project>(content, Store.Json);
+        if (proj == null)
+        {
+            throw new InvalidDataException("Proyecto vacío en copia de seguridad.");
+        }
+        Store.Validate(proj);
+    }
+
+    private static void RestoreRawUnchecked(string fullRoot, string sourceDir, string[] rootFiles)
+    {
+        foreach (string file in rootFiles)
+        {
+            string src = Path.Combine(sourceDir, file);
             if (File.Exists(src))
             {
                 Store.Atomic(Path.Combine(fullRoot, file), File.ReadAllText(src));
             }
         }
-
-        string projectsBackup = Path.Combine(fullBackup, "projects");
+        string projectsBackup = Path.Combine(sourceDir, "projects");
         if (Directory.Exists(projectsBackup))
         {
             string projectsDst = Path.Combine(fullRoot, "projects");
