@@ -2,6 +2,20 @@
 
 Todos los cambios relevantes de este proyecto se documentan aquí siguiendo formato cronológico inverso.
 
+## [Unreleased] — 2026-12-06 (rama `develop`)
+
+### Recuperación del repositorio, auditoría de código, documentación persistente e infraestructura
+- **Auditoría de código real (`v5.0.0-rc.4` / `1a41690`):** contrastada toda la documentación frente a la implementación real, identificando y priorizando defectos reales en `KNOWN_ISSUES.md` y `ROADMAP.md` (`P0-01`..`P0-06` y `P1-01`..`P1-05`).
+- **Sistema de memoria persistente multi-agente (Antigravity + OpenAI Codex):**
+  - Creado `DECISIONS.md` (`ADR-001`..`ADR-008`).
+  - Reestructurado `PROJECT_SPEC.md` en 12 secciones numeradas (`§1`–`§12`) para lectura selectiva.
+  - Ampliado `AGENTS.md` con orden de lectura, protocolos de inicio/cierre, comandos verificados de compilación/pruebas y política estricta de veracidad.
+  - Actualizados `ROADMAP.md` (backlog priorizado `P0`–`P4` con IDs, dependencias, archivos y criterios de aceptación), `HANDOFF.md`, `README.md`, `KNOWN_ISSUES.md` y `ARCHITECTURE.md` (corrección de descripción de `Protocol.EncodeRgb565`).
+- **Infraestructura y CI/CD:**
+  - Corregida configuración duplicada `Debug|x64.ActiveCfg` → `Debug|x64.Build.0` para `NOVA.Studio` en `NOVA.Studio.sln`.
+  - Parametrizado `MyAppVersion` en `installer/NOVA.Studio.iss` (`#ifndef MyAppVersion`) e inyección automática `/DMyAppVersion=<tag>` en `.github/workflows/release.yml`.
+  - Añadido disparador manual `workflow_dispatch` en `.github/workflows/ci.yml`.
+
 ## [5.0.0-rc.4] — 2026-12-05 (rama `develop`)
 
 ### Corrección crítica de recursos de tema en GitHub Actions (`Themes/TokensDark.xaml` y `TokensLight.xaml`)

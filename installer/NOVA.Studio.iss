@@ -2,7 +2,9 @@
 ; Note: Installer is currently unsigned (no commercial code-signing certificate).
 ; Upgrades preserve user profiles and configuration in %LocalAppData%\NOVA Studio.
 #define MyAppName "NOVA Studio"
-#define MyAppVersion "5.0.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "5.0.0"
+#endif
 #define MyAppPublisher "NOVA Studio"
 #define MyAppExeName "NOVA.Studio.exe"
 #define PublishDir "..\publish\win-x64"

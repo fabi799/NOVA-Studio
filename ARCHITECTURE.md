@@ -25,5 +25,5 @@ NOVA.Studio.sln
 1. `Sensors` actualiza únicamente las métricas demandadas por capas visibles (o vista Sensores activa) y mantiene historial para gráficas y suavizado (`SmoothMs`).
 2. `AppRuntime` evalúa cambios (`Revision`, animaciones, convergencia de suavizado, conexión activa o vista previa). Si nada cambia y el suavizado ya convergió, **no renderiza ni copia píxeles**.
 3. `Renderer` produce el fotograma `320×480` / `480×320` reutilizando recursos congelados (`Freeze()`), caché LRU limitada en memoria (`48 MiB`) y caché de textos sin colisiones `Icon`/`Text`.
-4. `Device` codifica la diferencia respecto al fotograma anterior usando conversión **SIMD BGRA → RGB565** y selección adaptativa entre rectángulo único o bandas horizontales (`BandDiff`), enviando por `IScreenPort` (`SerialScreenPort` o `VirtualScreenPort`).
+4. `Device` codifica la diferencia respecto al fotograma anterior usando codificación rápida `unsafe` desenrollada ×4 **BGRA → RGB565** (`Protocol.EncodeRgb565`) y selección adaptativa entre rectángulo único o bandas horizontales (`BandDiff`), enviando por `IScreenPort` (`SerialScreenPort` o `VirtualScreenPort`).
 5. En Simulación, `VirtualScreenPort` decodifica exactamente los paquetes recibidos en su framebuffer RGB565 interno y permite comprobar pixel a pixel la fidelidad respecto al renderizado original.

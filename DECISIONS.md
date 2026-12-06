@@ -1,0 +1,112 @@
+# DECISIONS.md — Registro histórico de decisiones técnicas (ADR)
+
+Este documento registra las decisiones arquitectónicas y técnicas relevantes de NOVA Studio para evitar debates repetidos entre sesiones, equipos y agentes de IA.
+
+---
+
+## ADR-001 — Mantener .NET 10 + WPF (`x64`) frente a frameworks web o WinUI 3
+
+- **Fecha:** 2026-12-05
+- **Problema:** Al planificar NOVA Studio 5.0 sobre la base v4.0.0 (`321 KiB` de código propio), era necesario decidir si migrar la UI a Electron, WebView2, Blazor Hybrid o WinUI 3, o conservar WPF sobre .NET 10.
+- **Alternativas consideradas:**
+  1. Electron / WebView2 / Blazor Hybrid (UI HTML/CSS).
+  2. WinUI 3 (Windows App SDK).
+  3. Conservar `.NET 10 + WPF` (`net10.0-windows7.0`, `x64`) refactorizando la UI a un sistema de diseño XAML modular.
+- **Decisión adoptada:** Conservar `.NET 10 + WPF` (`x64`).
+- **Justificación:** Evita subprocesos Chromium adicionales (`~150–300 MiB` de RAM extra) y puentes IPC para renderizar a `30 FPS`; permite reutilizar exactamente el mismo motor WPF (`Renderer`) en vista previa, editor, simulación y hardware real; mantiene integración directa con `LibreHardwareMonitorLib`, `TraceEvent`, `System.IO.Ports` y `System.Management`.
+- **Consecuencias y limitaciones:** Aplicación exclusiva de Windows 10/11 `x64`; requiere disciplina en XAML/tokens y congelación (`Freeze()`) de recursos WPF para mantener baja huella de RAM/GC.
+
+---
+
+## ADR-002 — Separación modular en 5 proyectos y extracción de pruebas del binario de producción
+
+- **Fecha:** 2026-12-05
+- **Problema:** En v4.0.0 la aplicación acoplaba ~2.800–3.500 líneas en `MainWindow.cs` e incluía código y flags de QA (`Checks`, `V2Checks`, `QaChecks`) dentro del ejecutable de producción `NOVA.Studio.dll`.
+- **Alternativas consideradas:**
+  1. Mantener un único proyecto refactorizando internamente por carpetas.
+  2. Dividir la solución en capas con fronteras de compilación estrictas.
+- **Decisión adoptada:** Dividir `NOVA.Studio.sln` en `NOVA.Core`, `NOVA.Rendering`, `NOVA.Studio`, `NOVA.Studio.Tests` y `NOVA.Studio.Benchmarks`, extrayendo `AppRuntime`, `TrayController` y `ShellViewModel`.
+- **Justificación:** Impide dependencias circulares, reduce el binario distribuido, permite probar `Core` y `Rendering` de forma aislada y facilita la colaboración entre múltiples agentes IA con contexto acotado.
+- **Consecuencias y limitaciones:** Requiere mantener `InternalsVisibleTo` y compilar la solución completa (`NOVA.Studio.sln`) al validar cambios transversales.
+
+---
+
+## ADR-003 — Canal unificado de hardware real y simulación mediante `IScreenPort`
+
+- **Fecha:** 2026-12-05
+- **Problema:** Gran parte del desarrollo se realiza en equipos sin la minipantalla USB física (`VID_1A86&PID_5722`) conectada, lo que generaba riesgo de divergencia entre la vista previa y el protocolo real.
+- **Alternativas consideradas:**
+  1. Simular únicamente la vista previa WPF sin pasar por `Device`/`Protocol`.
+  2. Abstraer el puerto serie (`IScreenPort`) e implementar un decodificador virtual del protocolo real (`VirtualScreenPort`).
+- **Decisión adoptada:** Implementar `VirtualScreenPort : IScreenPort`, `SimulatedSensorSource` y `SimulationController` reutilizando el mismo pipeline `Renderer -> Device -> Protocol`.
+- **Justificación:** Permite verificar pixel a pixel (`CompareAgainstRenderedBgra`) la reconstrucción RGB565, el envío diferencial `BandDiff`, desconexiones, errores de escritura y suspensión sin hardware físico.
+- **Consecuencias y limitaciones:** No sustituye la validación eléctrica, de firmware CH340/Turing ni de latencia USB real, que sigue siendo obligatoria en [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md).
+
+---
+
+## ADR-004 — Envío diferencial USB adaptativo por bandas horizontales (`BandDiff`)
+
+- **Fecha:** 2026-12-05
+- **Problema:** En diseños con cambios simultáneos en zonas superior e inferior (p. ej. perfil *Shinobi*), un único rectángulo delimitador enviaba ~229 KB (74,7 % de la pantalla) por fotograma.
+- **Alternativas consideradas:**
+  1. Mantener rectángulo único delimitador.
+  2. Enviar siempre múltiples regiones fijas.
+  3. Agrupar cambios en bandas horizontales de `16 px`, fusionar bandas rentables y elegir dinámicamente entre multibanda o rectángulo único según menor tráfico en bytes.
+- **Decisión adoptada:** Algoritmo adaptativo `Device.ComputeDirtyRegions` con opción configurable `PerformanceOptions.BandDiff` (activo por defecto, desactivable como fallback).
+- **Justificación:** Reduce el tráfico USB medido en simulación de `229.606 B` a `56.012 B` (−75,6 %) en escenarios de doble zona manteniendo `0 px` de discrepancia en `VirtualScreenPort`.
+- **Consecuencias y limitaciones:** Pendiente de verificar en firmware físico Turing Smart Screen que múltiples comandos `197` consecutivos no provocan parpadeo ni desgarro (`HW-03`); en caso contrario existe fallback directo (`BandDiff = false`).
+
+---
+
+## ADR-005 — Separación entre repositorio de código privado y repositorio público de binarios
+
+- **Fecha:** 2026-12-05
+- **Problema:** El código fuente de NOVA Studio es privado (`fabi799/NOVA-Studio`), pero los usuarios necesitan descargas directas y actualizaciones automáticas sin incrustar tokens ni secretos en la aplicación.
+- **Alternativas consideradas:**
+  1. Hacer público el repositorio de código fuente.
+  2. Incrustar un token de solo lectura en el binario (inseguro, descartado).
+  3. Crear un repositorio público exclusivo de binarios (`fabi799/NOVA-Studio-Releases`) alimentado desde GitHub Actions.
+- **Decisión adoptada:** Repositorio espejo público `fabi799/NOVA-Studio-Releases` con artefactos `NOVA-Studio-Setup.exe`, ZIP portable y `SHA256SUMS.txt` replicados vía `secrets.RELEASES_REPO_TOKEN` en `release.yml`.
+- **Justificación:** Mantiene el código privado, elimina cualquier secreto en el cliente y permite validación criptográfica SHA-256 en tiempo constante en `UpdateService`.
+- **Consecuencias y limitaciones:** Requiere mantener vigente el secreto `RELEASES_REPO_TOKEN` en GitHub Actions; las releases deben incluir siempre `SHA256SUMS.txt` para no ser rechazadas por `UpdateService`.
+
+---
+
+## ADR-006 — Instalador autónomo self-contained `win-x64` con Inno Setup 6 y recorte seguro
+
+- **Fecha:** 2026-12-05
+- **Problema:** El usuario final no debe instalar manualmente el runtime de .NET 10 ni dependencias externas, pero el despliegue self-contained de v4.0.0 ocupaba `190,00 MiB` (`510` archivos).
+- **Alternativas consideradas:**
+  1. Despliegue framework-dependent (requiere instalar .NET Desktop Runtime manualmente).
+  2. `PublishTrimmed=true` agresivo (alto riesgo de romper reflexión WPF y `LibreHardwareMonitorLib`).
+  3. Self-contained `win-x64` con `<SatelliteResourceLanguages>es</SatelliteResourceLanguages>`, limpieza post-publicación de binarios de depuración/volcado y empaquetado Inno Setup 6 (`lzma2/max`).
+- **Decisión adoptada:** Self-contained `win-x64` con recorte seguro + `installer/NOVA.Studio.iss` portable (reduciendo a `285` archivos / `161,16 MiB` descomprimidos y `~54,74 MiB` en `Setup.exe`).
+- **Justificación:** Conserva autonomía total sin riesgo de fallos de reflexión en tiempo de ejecución y mantiene compatibilidad de actualización conservando `%LocalAppData%\NOVA Studio`.
+- **Consecuencias y limitaciones:** El instalador carece aún de firma digital comercial (avisos SmartScreen); requiere validar flags `[Run]` frente al manifiesto `requireAdministrator` (`P0-06`).
+
+---
+
+## ADR-007 — Conservar librerías de telemetría consolidadas y manifiesto `requireAdministrator`
+
+- **Fecha:** 2026-12-05
+- **Problema:** La lectura de temperatura/potencia de CPU (vía PawnIO/MSR) y la captura ETW de presentaciones DXGI/D3D9 requieren privilegios elevados en Windows.
+- **Alternativas consideradas:**
+  1. Ejecutar sin elevación (pierde `cpu.temp`, `cpu.power` y ETW en la mayoría de sistemas).
+  2. Servicio Windows separado + IPC (complejidad alta y superficie adicional).
+  3. Conservar `LibreHardwareMonitorLib 0.9.6`, `TraceEvent 4.0.2`, `System.IO.Ports 10.0.3`, `System.Management 10.0.2` y manifiesto `requireAdministrator`, complementado con tarea programada elevada sin UAC al inicio de Windows y `PawnIO_setup.exe` verificado por SHA-256.
+- **Decisión adoptada:** Opción 3.
+- **Justificación:** Máxima fiabilidad de sensores y FPS con mínima complejidad operativa y bajo consumo en memoria.
+- **Consecuencias y limitaciones:** El lanzamiento manual pide UAC; las pruebas automatizadas y utilidades CLI deben invocarse mediante `dotnet <dll>` en entornos sin elevación.
+
+---
+
+## ADR-008 — Sistema de memoria persistente multi-agente (Antigravity + OpenAI Codex)
+
+- **Fecha:** 2026-12-06
+- **Problema:** El proyecto continúa desarrollándose desde múltiples ordenadores y con distintos agentes IA (Antigravity y OpenAI Codex), necesitando continuidad exacta sin consumir exceso de contexto ni repetir auditorías completas.
+- **Alternativas consideradas:**
+  1. Mantener documentación dispersa sin orden de lectura ni secciones numeradas.
+  2. Consolidar un conjunto persistente en raíz (`AGENTS.md`, `PROJECT_SPEC.md` numerado `§1`–`§12`, `HANDOFF.md`, `ROADMAP.md` `P0`–`P4`, `DECISIONS.md`, `CHANGELOG.md`, `README.md`) con referencias cruzadas a docs auxiliares.
+- **Decisión adoptada:** Opción 2, con protocolo obligatorio de inicio/cierre y etiquetado estricto `[TEST]` / `[SIM]` / `[HW PENDIENTE]`.
+- **Justificación:** Reduce el consumo de tokens mediante lectura selectiva por sección `§`, convierte GitHub en la única fuente de verdad y garantiza trazabilidad real entre código, pruebas y documentación.
+- **Consecuencias y limitaciones:** Exige disciplina de actualización documental en cada commit relevante.

@@ -44,7 +44,8 @@ jobs:
           Compress-Archive -Path publish/win-x64/* -DestinationPath "release_assets/NOVA-Studio-$tag-win-x64-portable.zip" -Force
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
-          & $iscc installer\NOVA.Studio.iss
+          $appVer = $tag.TrimStart('v')
+          & $iscc "/DMyAppVersion=$appVer" installer\NOVA.Studio.iss
           Copy-Item installer\output\NOVA-Studio-Setup.exe release_assets\
           $sums = Get-ChildItem release_assets\* | ForEach-Object {
             $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash

@@ -1,63 +1,93 @@
 # NOVA Studio
 
-Aplicación de escritorio en **.NET 10 + WPF (Windows x64)** para diseñar, previsualizar y gestionar pantallas USB Turing Smart Screen (`320×480` / `480×320`) de monitorización de hardware en tiempo real, con modo de simulación completo sin necesidad de pantalla física.
+Aplicación de escritorio en **.NET 10 + WPF (Windows x64)** para diseñar, previsualizar y controlar minipantallas USB Turing Smart Screen (`320×480` / `480×320`) de monitorización de hardware en tiempo real, con modo de simulación completo sin necesidad de pantalla física.
 
-> **Estado actual:** **NOVA Studio `v5.0.0-rc.2`** en la rama `develop`, conservando la base v4.0.0 recuperada en `main` (`v4.0.0-baseline`).
+> **Estado actual:** **NOVA Studio `v5.0.0-rc.4`** en la rama `develop` (en preparación para validación física y lanzamiento estable `v5.0.0`). La línea base recuperada `v4.0.0-baseline` se conserva intacta en `main`.
 
-## Descarga directa (Windows x64)
+---
 
-- **Última release pública (instalador y portable):** [Descargar NOVA Studio desde GitHub Releases](https://github.com/fabi799/NOVA-Studio-Releases/releases/latest)
-  - **`NOVA-Studio-Setup.exe`** (~54,7 MiB): instalador completo para Windows 10/11 x64 (incluye runtime .NET 10, licencias, prerequisito PawnIO y opción de inicio automático elevado). Conserva tus diseños y ajustes en `%LocalAppData%\NOVA Studio` al actualizar.
-  - **`NOVA-Studio-<versión>-win-x64-portable.zip`** (~67,1 MiB): versión portable lista para descomprimir y ejecutar.
-  - **`SHA256SUMS.txt`**: huellas SHA-256 para comprobar la integridad antes de ejecutar.
-- **Aviso de seguridad:** El instalador actual **no dispone de certificado de firma digital comercial**, por lo que Windows SmartScreen puede mostrar una advertencia la primera vez. Verifica siempre el hash contra `SHA256SUMS.txt` antes de instalar.
+## Descarga de versiones (Windows x64)
+
+- **Última release pública (instalador autónomo y portable):** [GitHub Releases (`NOVA-Studio-Releases`)](https://github.com/fabi799/NOVA-Studio-Releases/releases)
+  - **`NOVA-Studio-Setup.exe`**: instalador autónomo Inno Setup 6 para Windows 10/11 `x64` (incluye runtime .NET 10 self-contained, licencias, prerequisito `PawnIO_setup.exe` verificado por SHA-256 y opción de inicio automático elevado). Conserva tus diseños y ajustes en `%LocalAppData%\NOVA Studio` al actualizar.
+  - **`NOVA-Studio-<versión>-win-x64-portable.zip`**: versión portable lista para descomprimir y ejecutar (guarda datos en `data\` junto al ejecutable).
+  - **`SHA256SUMS.txt`**: huellas SHA-256 para verificar integridad antes de ejecutar.
+- **Aviso de seguridad:** El instalador actual **no cuenta con certificado comercial de firma de código**, por lo que Windows SmartScreen puede mostrar una advertencia la primera vez. Verifica siempre la huella frente a `SHA256SUMS.txt`.
+
+---
 
 ## Características principales
 
-- **Monitorización de hardware** con `LibreHardwareMonitorLib` (CPU, GPU, RAM, red, almacenamiento, placas base) y captura de FPS/frametimes vía **ETW** (`TraceEvent`).
-- **Motor de diseño gráfico** con capas (`Text`, `Sensor`, `Bar`, `Chart`, `Rectangle`, `Image`, `Icon`, `Clock`, `Analog`), reglas condicionales por umbral, fondos animados GIF y plantillas incluidas.
-- **Modo Simulación completo** (`VirtualScreenPort` + `SimulatedSensorSource`) que usa exactamente el mismo motor de renderizado y empaquetado de protocolo que el hardware real.
-- **4 perfiles oficiales de rendimiento** orientados a mínimo impacto en juegos (`Ultraeficiente`, `Equilibrado`, `Rendimiento visual`, `Personalizado`) con compatibilidad retroactiva total con perfiles v4 y Modo Gaming automático.
-- **Compatibilidad** garantizada con proyectos `.nova` y archivos JSON creados en NOVA Studio 4.0.
+- **Monitorización de hardware** mediante `LibreHardwareMonitorLib` (CPU, GPU, RAM, red, almacenamiento y placa base opcional) y captura de FPS/frametimes en juegos vía **ETW** (`TraceEvent`, proveedores DXGI/D3D9).
+- **Editor gráfico por capas** con 12 tipos de elementos (`Text`, `Sensor`, `Image`, `Rectangle`, `Ellipse`, `Line`, `Icon`, `Clock`, `Analog`, `Bar`, `Gauge`, `Chart`), reglas condicionales por umbral, fondos animados GIF, plantillas oficiales e importación/exportación en paquetes `.nova`.
+- **Modo Simulación completo** (`VirtualScreenPort` + `SimulatedSensorSource`) que reutiliza exactamente el mismo motor `Renderer`, `Protocol` y `Device` que el hardware físico, incluyendo verificación pixel a pixel RGB565 y log de paquetes USB.
+- **4 perfiles oficiales de rendimiento** (`Ultraeficiente`, `Equilibrado`, `Rendimiento visual`, `Personalizado`), Modo Gaming automático y compatibilidad retroactiva con perfiles y proyectos `.nova` de NOVA Studio 4.0.
+- **Actualizaciones seguras sin tokens embebidos** (`UpdateService`) con canales `Estable` y `Experimental`, respaldo previo y verificación SHA-256 en tiempo constante.
 
-## Requisitos de compilación
+---
 
-- Windows 10/11 x64
-- .NET SDK 10.0+ (`net10.0-windows7.0`)
-- Opcional para generar instalador `.exe`: Inno Setup 6 (`ISCC.exe`)
+## Requisitos
 
-## Compilación y pruebas rápidas
+### Para ejecutar
+- Windows 10/11 `x64`.
+- Permisos de administrador (manifiesto `requireAdministrator`) para sensores completos de CPU/PawnIO y captura ETW.
+- Pantalla USB Turing Smart Screen (`VID_1A86&PID_5722`) opcional: puede utilizarse íntegramente en **Modo Simulación**.
+
+### Para compilar desde código fuente
+- Windows 10/11 `x64`.
+- `.NET SDK 10.0+` (`net10.0-windows7.0`).
+- Opcional para generar `NOVA-Studio-Setup.exe` localmente: Inno Setup 6 (`ISCC.exe`).
+
+---
+
+## Instalación y compilación
 
 ```powershell
+# Clonar y situarse en la rama de desarrollo activa
+git clone https://github.com/fabi799/NOVA-Studio.git
+cd NOVA-Studio
+git checkout develop
+
+# Restaurar y compilar Release x64
 dotnet restore NOVA.Studio.sln
-dotnet build NOVA.Studio.sln -c Release --no-restore
-dotnet test -c Release --no-build
+dotnet build NOVA.Studio.sln -c Release -p:Platform=x64 --no-restore -m:1
+
+# Ejecutar batería automatizada MSTest (38 pruebas)
+dotnet tests/NOVA.Studio.Tests/bin/x64/Release/net10.0-windows7.0/NOVA.Studio.Tests.dll
+
+# (Opcional) Ejecutar benchmarks de rendimiento
+dotnet run --project benchmarks/NOVA.Studio.Benchmarks/NOVA.Studio.Benchmarks.csproj -c Release -p:Platform=x64
 ```
 
-Para ejecutar los benchmarks de rendimiento:
+### Uso rápido
+- Ejecuta `NOVA Studio` desde el acceso instalado o `src\NOVA.Studio\bin\x64\Release\net10.0-windows7.0\NOVA.Studio.exe`.
+- Navega por las 7 secciones (`Inicio`, `Editor`, `Biblioteca`, `Sensores`, `Dispositivo`, `Configuración`, `Diagnóstico`).
+- Si no tienes la pantalla USB conectada, activa **Simulación** y **Sensores simulados** en la vista **Dispositivo** para probar diseños, animaciones y verificación del protocolo en vivo.
 
-```powershell
-dotnet run --project benchmarks/NOVA.Studio.Benchmarks/NOVA.Studio.Benchmarks.csproj -c Release
-```
+---
 
-## Estructura del repositorio
-
-- `src/NOVA.Core/` *(Fase 2)*: modelos de dominio, persistencia segura, protocolo USB, sensores, ETW y simulador.
-- `src/NOVA.Rendering/` *(Fase 2)*: motor WPF `Renderer`, caché LRU de imágenes, decodificador GIF y superficie del editor.
-- `src/NOVA.Studio/`: aplicación WPF principal, sistema de diseño y vistas MVVM.
-- `tests/NOVA.Studio.Tests/`: batería de pruebas automatizadas MSTest (separada del código de producción).
-- `benchmarks/NOVA.Studio.Benchmarks/`: banco reproducible de métricas de rendimiento.
-- `installer/`: recursos de empaquetado (`licenses/`, `prerequisites/`, `NOVA.Studio.iss`).
-
-## Actualizaciones automáticas con código fuente privado
+## Automatización de compilación y distribución
 
 - **Código fuente privado:** `https://github.com/fabi799/NOVA-Studio`
-- **Distribución pública de binarios (sin código fuente):** `https://github.com/fabi799/NOVA-Studio-Releases`
+- **Distribución pública de binarios:** `https://github.com/fabi799/NOVA-Studio-Releases`
+- **CI de desarrollo (`.github/workflows/ci.yml`):** compila, ejecuta pruebas y genera ZIP portable + `NOVA-Studio-Setup.exe` como artefactos descargables (14 días) sin publicar release.
+- **Releases oficiales / RC (`.github/workflows/release.yml`):** se dispara únicamente al publicar una etiqueta `v*`, asocia la versión a su commit, inyecta la versión en `installer/NOVA.Studio.iss`, genera `SHA256SUMS.txt` y replica los binarios verificados a `NOVA-Studio-Releases` (mediante `secrets.RELEASES_REPO_TOKEN`).
 
-`UpdateService` consulta las releases públicas de `NOVA-Studio-Releases` sin incrustar ningún token en la app, valida siempre `SHA256SUMS.txt` y crea una copia de seguridad previa (`backups/pre-update-*`).  
-Para que GitHub Actions publique automáticamente los binarios al crear una etiqueta `v*`, añade un secreto `RELEASES_REPO_TOKEN` (Fine-Grained PAT con permiso `Contents: Read and write` únicamente sobre `NOVA-Studio-Releases`) en *Settings → Secrets and variables → Actions* de `NOVA-Studio`.
+---
 
-## Continuidad y validación física
+## Estructura de la documentación
 
-- Consulta [HANDOFF.md](HANDOFF.md) antes de continuar el trabajo desde otro equipo.
-- Consulta [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md) para ver qué comprobaciones requieren la minipantalla USB física en el PC de sobremesa.
+| Documento | Propósito |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | Manual obligatorio y protocolos de sesión para desarrolladores y agentes IA (Antigravity, OpenAI Codex). |
+| [HANDOFF.md](HANDOFF.md) | Estado actual exacto, último commit, pruebas ejecutadas y próximo paso inmediato. |
+| [PROJECT_SPEC.md](PROJECT_SPEC.md) | Especificación maestra numerada (`§1`–`§12`) para lectura selectiva. |
+| [ROADMAP.md](ROADMAP.md) | Hoja de ruta priorizada (`P0`–`P4`) con IDs, dependencias, archivos y criterios de aceptación. |
+| [DECISIONS.md](DECISIONS.md) | Registro histórico de decisiones técnicas y arquitectónicas (ADRs). |
+| [CHANGELOG.md](CHANGELOG.md) | Historial cronológico de cambios por versión. |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Detalle técnico del stack, módulos y pipeline de renderizado/USB. |
+| [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Bugs resueltos de v4.0.0, defectos detectados en auditoría v5.0 y limitaciones. |
+| [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md) | Lista de comprobaciones físicas pendientes (`HW-01`..`HW-08`) con la minipantalla real. |
+| [BENCHMARKS.md](BENCHMARKS.md) | Mediciones históricas reproducibles de rendimiento y tamaños de despliegue. |
+| [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | Tokens visuales Dark/Light, tipografía y espaciado. |
+| [TESTING.md](TESTING.md) | Estrategia de pruebas unitarias, simulación, migración y auditoría visual. |
