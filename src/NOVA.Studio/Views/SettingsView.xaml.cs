@@ -192,9 +192,17 @@ public partial class SettingsView : UserControl
             return;
         }
 
-        MigrationService.RestoreBackup(Store.Root, latest);
-        LoadFromRuntime();
-        SafeFiles.Notice("Copia restaurada: " + Path.GetFileName(latest), TimeSpan.FromSeconds(5));
+        try
+        {
+            MigrationService.RestoreBackup(Store.Root, latest);
+            host.ReloadAfterBackupRestore();
+            SafeFiles.Notice("Copia restaurada y recargada: " + Path.GetFileName(latest), TimeSpan.FromSeconds(5));
+        }
+        catch (Exception ex)
+        {
+            Store.Log(ex);
+            SafeFiles.Notice("No se pudo restaurar la copia: " + ex.Message, TimeSpan.FromSeconds(6));
+        }
         host.Shell.RefreshNotice();
     }
 

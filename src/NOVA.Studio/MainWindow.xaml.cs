@@ -138,6 +138,19 @@ public partial class MainWindow : Window
         deviceView?.LoadFromRuntime();
     }
 
+    public void ReloadAfterBackupRestore()
+    {
+        Runtime.ReloadFromDisk();
+        ThemeManager.ApplyTheme(Application.Current, Runtime.Preferences.Light);
+        editorView?.BindProject();
+        libraryView?.RefreshLibrary();
+        deviceView?.LoadFromRuntime();
+        settingsView?.LoadFromRuntime();
+        homeView?.RefreshRecent();
+        ForceRenderNow();
+        NotifyStateChanged();
+    }
+
     public void ForceRenderNow()
     {
         demandDirty = true;
@@ -600,18 +613,21 @@ public partial class MainWindow : Window
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
     {
-        if (e.Mode == PowerModes.Suspend) RuntimeState.Suspended = true;
+        if (e.Mode == PowerModes.Suspend)
+        {
+            RuntimeState.Suspended = true;
+            Runtime.Device.Notify();
+        }
         else if (e.Mode == PowerModes.Resume)
         {
             RuntimeState.Suspended = false;
+            Runtime.Device.Notify();
             Dispatcher.BeginInvoke(() =>
             {
                 Runtime.Sensors.RefreshIntervals();
-                Runtime.Device.Reconnect();
                 invalidateFrame = true;
             });
         }
-        Runtime.Device.Notify();
     }
 
     private void RestoreWindow()

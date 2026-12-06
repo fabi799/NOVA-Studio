@@ -141,7 +141,22 @@ public sealed class Device : IDisposable
 				PerformanceOptions options = RuntimeState.Options;
 				if (Settings.Simulation || RuntimeState.Suspended)
 				{
+					if (RuntimeState.Suspended && serial != null && serial.IsOpen && !off)
+					{
+						try
+						{
+							Write(Protocol.Command(108));
+							off = true;
+						}
+						catch (Exception exSuspend)
+						{
+							Store.Log(exSuspend);
+						}
+					}
 					Close();
+					Release(previous);
+					previous = null;
+					backoff = 1;
 					Status = (Settings.Simulation ? "Simulación · sin envío USB" : "Suspendido");
 					await wake.WaitAsync(3000, stop.Token);
 					continue;

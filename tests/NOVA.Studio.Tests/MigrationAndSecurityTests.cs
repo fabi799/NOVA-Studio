@@ -150,6 +150,31 @@ public sealed class MigrationAndSecurityTests
         }
     }
 
+    [TestMethod]
+    public void RestoreBackupRejectsCorruptBackupWithoutDamagingLiveData()
+    {
+        string root = TestHelpers.CreateIsolatedRoot("nova_rb_");
+        try
+        {
+            Store.Atomic(Path.Combine(root, "settings.json"), Store.Serialize(new Preferences { Brightness = 77 }));
+            Store.Atomic(Path.Combine(root, "performance.json"), Store.Serialize(new PerformanceOptions { SendHz = 9 }));
+
+            string backupDir = MigrationService.CreateBackup(root, "good");
+            // Corrupt settings.json inside backup
+            File.WriteAllText(Path.Combine(backupDir, "settings.json"), "{ invalid-json ");
+
+            Assert.ThrowsException<InvalidDataException>(() => MigrationService.RestoreBackup(root, backupDir));
+
+            // Live data must remain untouched
+            Assert.AreEqual(77, Configuration.Preferences().Brightness);
+            Assert.AreEqual(9, Configuration.Performance().SendHz);
+        }
+        finally
+        {
+            TestHelpers.CleanupRoot(root);
+        }
+    }
+
     private static string? FindWorkspaceRoot()
     {
         string? dir = AppContext.BaseDirectory;
