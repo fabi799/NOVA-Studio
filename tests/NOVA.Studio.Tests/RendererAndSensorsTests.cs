@@ -206,4 +206,65 @@ public sealed class RendererAndSensorsTests
         Assert.AreEqual(ProcessPriorityClass.High, LaunchPolicy.ResolvePriority("High", true, "Ahorro de recursos"));
         Assert.AreNotEqual(ProcessPriorityClass.RealTime, LaunchPolicy.ResolvePriority("RealTime", false, "Equilibrado"));
     }
+
+    [TestMethod]
+    public void StaticLayerEditUpdatesRenderedPixelsWithoutClearingUntouchedLayers()
+    {
+        string root = TestHelpers.CreateIsolatedRoot();
+        try
+        {
+            TestHelpers.RunSta(() =>
+            {
+                using Sensors sensors = new();
+                Renderer renderer = new();
+
+                Layer rect = new()
+                {
+                    Id = "rect1",
+                    Kind = "Rectangle",
+                    X = 10,
+                    Y = 10,
+                    Width = 100,
+                    Height = 60,
+                    Fill = "#FF0000",
+                    Color = "#FF0000"
+                };
+                Layer title = new()
+                {
+                    Id = "txt1",
+                    Kind = "Text",
+                    Text = "ANTES",
+                    X = 10,
+                    Y = 90,
+                    Width = 200,
+                    Height = 40,
+                    Color = "#FFFFFF",
+                    FontSize = 24
+                };
+                Project proj = new() { Background = "#000000", Layers = [rect, title] };
+
+                byte[] before = Renderer.Pixels(renderer.Render(proj, sensors, reuse: true));
+                Assert.AreEqual(2, renderer.StaticLayerCacheCount);
+
+                // Mutate only the rectangle fill and re-render with reuse=true (production path)
+                rect.Fill = "#00FF00";
+                byte[] afterFill = Renderer.Pixels(renderer.Render(proj, sensors, reuse: true));
+                Assert.IsFalse(before.SequenceEqual(afterFill), "Static Rectangle fill change was ignored due to stale staticLayers cache.");
+                Assert.AreEqual(2, renderer.StaticLayerCacheCount);
+
+                // Mutate only the text layer and verify immediate visual update
+                title.Text = "DESPUES";
+                byte[] afterText = Renderer.Pixels(renderer.Render(proj, sensors, reuse: true));
+                Assert.IsFalse(afterFill.SequenceEqual(afterText), "Static Text change was ignored due to stale staticLayers cache.");
+
+                // Explicit selective invalidation removes only the target layer
+                renderer.InvalidateLayer("rect1");
+                Assert.AreEqual(1, renderer.StaticLayerCacheCount);
+            });
+        }
+        finally
+        {
+            TestHelpers.CleanupRoot(root);
+        }
+    }
 }

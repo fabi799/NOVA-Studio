@@ -16,6 +16,20 @@ public sealed class Renderer
 
 	private readonly record struct TextCacheKey(string Text, string Font, double FontSize, string Color, double Width, bool IsIcon);
 
+	private readonly record struct StaticLayerSignature(
+		string Kind,
+		double Width,
+		double Height,
+		string Text,
+		string Color,
+		string Fill,
+		string Font,
+		double FontSize,
+		string Align,
+		double Stroke,
+		double Radius,
+		double Shadow);
+
 	private readonly DrawingVisual renderVisual = new();
 
 	private RenderTargetBitmap? reusable;
@@ -26,7 +40,7 @@ public sealed class Renderer
 
 	private readonly Dictionary<TextCacheKey, FormattedText> texts = new();
 
-	private readonly Dictionary<string, DrawingGroup> staticLayers = new Dictionary<string, DrawingGroup>();
+	private readonly Dictionary<string, (StaticLayerSignature Sig, DrawingGroup Drawing)> staticLayers = new();
 
 	private RenderTargetBitmap? background;
 
@@ -107,6 +121,16 @@ public sealed class Renderer
 		background = null;
 		failedImages.Clear();
 	}
+
+	public void InvalidateLayer(string layerId)
+	{
+		if (!string.IsNullOrEmpty(layerId))
+		{
+			staticLayers.Remove(layerId);
+		}
+	}
+
+	public int StaticLayerCacheCount => staticLayers.Count;
 
 	public int VisualInterval(Project p)
 	{
@@ -388,6 +412,10 @@ public sealed class Renderer
 			}
 			drawingContext.PushClip(GetClipRect(p.Width, p.Height));
 			List<Layer> layers = p.Layers;
+			if (staticLayers.Count > layers.Count + 64)
+			{
+				staticLayers.Clear();
+			}
 			for (int i = 0; i < layers.Count; i++)
 			{
 				Layer item = layers[i];
@@ -406,20 +434,34 @@ public sealed class Renderer
 					drawingContext.PushTransform(new RotateTransform(item.Rotation, item.X + item.Width / 2.0, item.Y + item.Height / 2.0));
 				}
 				drawingContext.PushTransform(new TranslateTransform(item.X, item.Y));
-				bool isStatic = item.Kind is "Text" or "Icon" or "Rectangle" or "Ellipse" or "Line";
+				bool isStatic = item.Kind is "Text" or "Icon" or "Rectangle" or "Ellipse" or "Line" && string.IsNullOrEmpty(item.Sensor);
 				if (isStatic)
 				{
-					if (!staticLayers.TryGetValue(item.Id, out DrawingGroup? value))
+					StaticLayerSignature sig = new(
+						item.Kind,
+						item.Width,
+						item.Height,
+						item.Text,
+						item.Color,
+						item.Fill,
+						item.Font,
+						item.FontSize,
+						item.Align,
+						item.Stroke,
+						item.Radius,
+						item.Shadow);
+					if (!staticLayers.TryGetValue(item.Id, out (StaticLayerSignature Sig, DrawingGroup Drawing) cached) || cached.Sig != sig)
 					{
-						value = new DrawingGroup();
-						using (DrawingContext dc = value.Open())
+						DrawingGroup built = new();
+						using (DrawingContext dc = built.Open())
 						{
 							Draw(dc, item, sensors);
 						}
-						value.Freeze();
-						staticLayers[item.Id] = value;
+						built.Freeze();
+						cached = (sig, built);
+						staticLayers[item.Id] = cached;
 					}
-					drawingContext.DrawDrawing(value);
+					drawingContext.DrawDrawing(cached.Drawing);
 				}
 				else
 				{

@@ -378,6 +378,7 @@ public partial class EditorView : UserControl
     {
         if (!host.Runtime.History.CanUndo) return;
         host.Runtime.Project = host.Runtime.History.Undo(host.Runtime.Project);
+        host.Runtime.Renderer.Invalidate();
         BindProject();
         host.ForceRenderNow();
     }
@@ -386,6 +387,7 @@ public partial class EditorView : UserControl
     {
         if (!host.Runtime.History.CanRedo) return;
         host.Runtime.Project = host.Runtime.History.Redo(host.Runtime.Project);
+        host.Runtime.Renderer.Invalidate();
         BindProject();
         host.ForceRenderNow();
     }

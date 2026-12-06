@@ -52,13 +52,13 @@ public partial class MainWindow : Window
     private bool wasVisible = true;
     private readonly HashSet<string> usedSensors = new();
     private readonly List<string> chartSensors = new();
-    private DateTime lastPolicyUtc;
-    private DateTime lastAutosaveUtc;
-    private DateTime lastDiagUtc;
-    private DateTime lastSensorUiUtc;
-    private DateTime lastShellSyncUtc;
-    private DateTime lastSimTickUtc;
-    private DateTime lastFrameUtc;
+    private long lastPolicyTick;
+    private long lastAutosaveTick;
+    private long lastDiagTick;
+    private long lastSensorUiTick;
+    private long lastShellSyncTick;
+    private long lastSimTick;
+    private long lastFrameTick;
     private RenderTargetBitmap? lastRenderedFrame;
 
     public MainWindow()
@@ -161,6 +161,7 @@ public partial class MainWindow : Window
         Runtime.CurrentProjectPath = path;
         Runtime.History.Clear();
         Runtime.Dirty = false;
+        Runtime.Renderer.Invalidate();
         demandDirty = true;
         Shell.ActiveSection = NavSection.Editor;
         editorView?.BindProject();
@@ -394,32 +395,15 @@ public partial class MainWindow : Window
 
     private void UpdateTickInterval(bool visible, bool usbActive, bool animated, bool smoothing)
     {
-        int targetMs;
-        if (!visible)
-        {
-            if (!usbActive && !Simulation.UseSimulatedSensors)
-            {
-                targetMs = 2000;
-            }
-            else if (animated || smoothing)
-            {
-                int fps = Math.Clamp(Runtime.Options.Fps(RuntimeState.Gaming), 1, 60);
-                targetMs = Math.Clamp(1000 / fps, 50, 500);
-            }
-            else
-            {
-                targetMs = 1000;
-            }
-        }
-        else if (animated || smoothing)
-        {
-            int fps = Math.Clamp(Math.Min(Runtime.Options.RenderHz, Runtime.Options.Fps(RuntimeState.Gaming)), 1, 60);
-            targetMs = Math.Clamp(1000 / fps, 33, 250);
-        }
-        else
-        {
-            targetMs = Shell.ActiveSection == NavSection.Editor ? 250 : 500;
-        }
+        int targetMs = FrameScheduler.ComputeTickIntervalMs(
+            Runtime.Options,
+            visible,
+            usbActive,
+            Simulation.UseSimulatedSensors,
+            animated,
+            smoothing,
+            RuntimeState.Gaming,
+            Shell.ActiveSection == NavSection.Editor);
 
         if ((int)tickTimer.Interval.TotalMilliseconds != targetMs)
         {
@@ -464,9 +448,9 @@ public partial class MainWindow : Window
     {
         try
         {
-            DateTime now = DateTime.UtcNow;
+            long nowTick = Environment.TickCount64;
 
-            if ((now - lastPolicyUtc).TotalSeconds >= 2.0)
+            if (nowTick - lastPolicyTick >= 2000)
             {
                 if (!RuntimeState.Testing)
                 {
@@ -491,19 +475,19 @@ public partial class MainWindow : Window
                         Runtime.ResetDiagnosticMeter();
                     }
                 }
-                lastPolicyUtc = now;
+                lastPolicyTick = nowTick;
             }
 
             ConfigureDemand();
 
             if (Simulation.UseSimulatedSensors)
             {
-                double simPeriodMs = Simulation.SensorSource.Scenario == SimulationScenario.WaveAnimation ? 250.0 : 1000.0;
-                double elapsedSimMs = (now - lastSimTickUtc).TotalMilliseconds;
+                long simPeriodMs = Simulation.SensorSource.Scenario == SimulationScenario.WaveAnimation ? 250 : 1000;
+                long elapsedSimMs = lastSimTick == 0 ? simPeriodMs : (nowTick - lastSimTick);
                 if (elapsedSimMs >= simPeriodMs)
                 {
                     Simulation.TickSensors(Runtime.Sensors, Math.Min(elapsedSimMs / 1000.0, 2.0));
-                    lastSimTickUtc = now;
+                    lastSimTick = nowTick;
                 }
             }
 
@@ -518,12 +502,12 @@ public partial class MainWindow : Window
             {
                 long stamp = animated ? Runtime.Renderer.AnimationStamp(Runtime.Project) : animationStamp;
                 bool changed = invalidateFrame || smoothing || renderedRevision != Runtime.Sensors.Revision || deviceGeneration != Runtime.Device.Generation || (animated && stamp != animationStamp);
-                int minFrameMs = Math.Max(1000 / Math.Clamp(Runtime.Options.RenderHz, 1, 60), Runtime.Preferences.FrameMs > 0 ? Math.Min(Runtime.Preferences.FrameMs, 250) : 100);
+                int minFrameMs = FrameScheduler.ComputeMinFrameIntervalMs(Runtime.Options, visible, usbActive, animated, smoothing, RuntimeState.Gaming);
 
-                if (changed && (now - lastFrameUtc).TotalMilliseconds >= minFrameMs)
+                if (changed && (invalidateFrame || lastFrameTick == 0 || nowTick - lastFrameTick >= minFrameMs))
                 {
                     RenderFrame(force: false);
-                    lastFrameUtc = now;
+                    lastFrameTick = nowTick;
                 }
                 else if (!changed)
                 {
@@ -535,38 +519,38 @@ public partial class MainWindow : Window
                 RuntimeState.Metrics.RenderSkipped++;
             }
 
-            if (Runtime.Dirty && !RuntimeState.Gaming && (now - lastAutosaveUtc).TotalSeconds >= 3.0)
+            if (Runtime.Dirty && !RuntimeState.Gaming && (nowTick - lastAutosaveTick) >= 3000)
             {
                 Runtime.SaveRecovery();
                 Runtime.Dirty = false;
-                lastAutosaveUtc = now;
+                lastAutosaveTick = nowTick;
             }
 
             if (visible)
             {
-                if (Shell.ActiveSection == NavSection.Sensors && (now - lastSensorUiUtc).TotalSeconds >= 1.0)
+                if (Shell.ActiveSection == NavSection.Sensors && (nowTick - lastSensorUiTick) >= 1000)
                 {
                     sensorsView?.RefreshSensors();
-                    lastSensorUiUtc = now;
+                    lastSensorUiTick = nowTick;
                 }
-                double diagPeriodSec = Shell.ActiveSection == NavSection.Diagnostics ? 1.0 : 2.5;
-                if ((Shell.ActiveSection == NavSection.Diagnostics || Shell.ActiveSection == NavSection.Home) && (now - lastDiagUtc).TotalSeconds >= diagPeriodSec)
+                long diagPeriodMs = Shell.ActiveSection == NavSection.Diagnostics ? 1000 : 2500;
+                if ((Shell.ActiveSection == NavSection.Diagnostics || Shell.ActiveSection == NavSection.Home) && (nowTick - lastDiagTick) >= diagPeriodMs)
                 {
                     bool allowGpuPdh = intensiveDiagnostics && !RuntimeState.Gaming;
                     Sample sample = Runtime.AcquireDiagnosticMeter(allowGpuPdh).Read();
                     if (Shell.ActiveSection == NavSection.Home) homeView?.RefreshStats(sample);
                     else diagnosticsView?.Update(sample);
-                    lastDiagUtc = now;
+                    lastDiagTick = nowTick;
                 }
-                if (Shell.ActiveSection == NavSection.Device && (now - lastSensorUiUtc).TotalSeconds >= 1.0)
+                if (Shell.ActiveSection == NavSection.Device && (nowTick - lastSensorUiTick) >= 1000)
                 {
                     deviceView?.RefreshSimulationTelemetry();
-                    lastSensorUiUtc = now;
+                    lastSensorUiTick = nowTick;
                 }
-                if ((now - lastShellSyncUtc).TotalSeconds >= 1.0)
+                if ((nowTick - lastShellSyncTick) >= 1000)
                 {
                     SyncShellFromRuntime();
-                    lastShellSyncUtc = now;
+                    lastShellSyncTick = nowTick;
                 }
             }
         }
