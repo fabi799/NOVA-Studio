@@ -5,6 +5,19 @@ namespace Nova;
 
 public sealed class PerformanceOptions
 {
+	public const int MinRenderHz = 1;
+	public const int MaxRenderHz = 60;
+	public const int MinSendHz = 1;
+	public const int MaxSendHz = 30;
+	public const int MinAnimationFps = 1;
+	public const int MaxAnimationFps = 60;
+	public const int MinGamingFps = 1;
+	public const int MaxGamingFps = 30;
+	public const int MinSmoothMs = 0;
+	public const int MaxSmoothMs = 5000;
+	public const int MinStartupDelay = 0;
+	public const int MaxStartupDelay = 300;
+
 	public Dictionary<string, string> Shortcuts { get; set; } = new Dictionary<string, string>();
 
 	public string Profile { get; set; } = "Equilibrado";

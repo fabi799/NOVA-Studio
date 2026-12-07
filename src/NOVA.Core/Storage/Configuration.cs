@@ -65,13 +65,13 @@ public static class Configuration
 		{
 			o.Profile = "Equilibrado";
 		}
-		o.AnimationFps = Math.Clamp(o.AnimationFps, 1, 60);
-		o.RenderHz = Math.Clamp(o.RenderHz, 1, 60);
-		o.SendHz = Math.Clamp(o.SendHz, 1, 30);
-		o.SmoothMs = Math.Clamp(o.SmoothMs, 0, 5000);
-		o.GamingFps = Math.Clamp(o.GamingFps, 1, 30);
+		o.AnimationFps = Math.Clamp(o.AnimationFps, PerformanceOptions.MinAnimationFps, PerformanceOptions.MaxAnimationFps);
+		o.RenderHz = Math.Clamp(o.RenderHz, PerformanceOptions.MinRenderHz, PerformanceOptions.MaxRenderHz);
+		o.SendHz = Math.Clamp(o.SendHz, PerformanceOptions.MinSendHz, PerformanceOptions.MaxSendHz);
+		o.SmoothMs = Math.Clamp(o.SmoothMs, PerformanceOptions.MinSmoothMs, PerformanceOptions.MaxSmoothMs);
+		o.GamingFps = Math.Clamp(o.GamingFps, PerformanceOptions.MinGamingFps, PerformanceOptions.MaxGamingFps);
 		o.IdleSeconds = Math.Clamp(o.IdleSeconds, 30, 36000);
-		o.StartupDelay = Math.Clamp(o.StartupDelay, 0, 300);
+		o.StartupDelay = Math.Clamp(o.StartupDelay, PerformanceOptions.MinStartupDelay, PerformanceOptions.MaxStartupDelay);
 		o.Priority = LaunchPolicy.ResolvePriority(o.Priority ?? "BelowNormal", gaming: false, o.Profile).ToString();
 		performanceOptions = o;
 		if (performanceOptions.Exclusions == null)

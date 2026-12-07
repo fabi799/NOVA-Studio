@@ -15,7 +15,7 @@ public sealed record MigrationResult(bool Migrated, int FromVersion, int ToVersi
 /// </summary>
 public static class MigrationService
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
 
     public static MigrationResult MigrateIfNeeded(string dataRoot)
     {
@@ -37,17 +37,16 @@ public static class MigrationService
             backupDir = CreateBackup(dataRoot, $"v{currentVersion}-to-v{CurrentSchemaVersion}");
         }
 
-        // Migrate v1 (NOVA 4.0) performance.json profile names losslessly
+        // Migrate v1 (NOVA 4.0) and v2 (v5.0-rc.1..4) performance.json profile names losslessly to canonical v5 names
         string perfPath = Path.Combine(dataRoot, "performance.json");
         if (File.Exists(perfPath))
         {
             PerformanceOptions opts = SafeFiles.Read<PerformanceOptions>(perfPath, Configuration.Normalize);
-            if (opts.Profile == "Ahorro de recursos") opts.Profile = "Eficiencia";
-            else if (opts.Profile == "Máxima fluidez") opts.Profile = "Fluidez";
+            opts.Profile = PerformanceOptions.CanonicalProfile(opts.Profile);
             Store.Atomic(perfPath, Store.Serialize(opts));
         }
 
-        SchemaMetadata meta = new(CurrentSchemaVersion, DateTimeOffset.UtcNow, "5.0.0");
+        SchemaMetadata meta = new(CurrentSchemaVersion, DateTimeOffset.UtcNow, "5.0.0-rc.5");
         Store.Atomic(schemaFile, Store.Serialize(meta));
         return new MigrationResult(true, currentVersion, CurrentSchemaVersion, backupDir);
     }

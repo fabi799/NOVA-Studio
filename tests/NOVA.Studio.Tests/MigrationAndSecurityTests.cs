@@ -31,9 +31,9 @@ public sealed class MigrationAndSecurityTests
             Assert.IsTrue(Directory.Exists(res.BackupDirectory));
             Assert.IsTrue(File.Exists(Path.Combine(res.BackupDirectory!, "performance.json")));
 
-            // Migrated profile name is v5 "Eficiencia" while preserving SendHz=7
+            // Migrated profile name is canonical v5 "Ultraeficiente" while preserving SendHz=7
             PerformanceOptions upgraded = Configuration.Performance();
-            Assert.AreEqual("Eficiencia", upgraded.Profile);
+            Assert.AreEqual("Ultraeficiente", upgraded.Profile);
             Assert.AreEqual(7, upgraded.SendHz);
 
             // Second run is idempotent
@@ -168,6 +168,38 @@ public sealed class MigrationAndSecurityTests
             // Live data must remain untouched
             Assert.AreEqual(77, Configuration.Preferences().Brightness);
             Assert.AreEqual(9, Configuration.Performance().SendHz);
+        }
+        finally
+        {
+            TestHelpers.CleanupRoot(root);
+        }
+    }
+
+    [TestMethod]
+    public void MigrationUpgradesV2ProfilesToV3AndNormalizesUnifiedBounds()
+    {
+        string root = TestHelpers.CreateIsolatedRoot("nova_migv2_");
+        try
+        {
+            Store.Atomic(Path.Combine(root, "schema.json"), Store.Serialize(new SchemaMetadata(2, DateTimeOffset.UtcNow, "5.0.0")));
+            Store.Atomic(Path.Combine(root, "performance.json"), Store.Serialize(new PerformanceOptions
+            {
+                Profile = "Fluidez",
+                GamingFps = 999,
+                SmoothMs = 99999,
+                SendHz = 12
+            }));
+
+            MigrationResult res = MigrationService.MigrateIfNeeded(root);
+            Assert.IsTrue(res.Migrated);
+            Assert.AreEqual(2, res.FromVersion);
+            Assert.AreEqual(3, res.ToVersion);
+
+            PerformanceOptions opts = Configuration.Performance();
+            Assert.AreEqual("Rendimiento visual", opts.Profile);
+            Assert.AreEqual(PerformanceOptions.MaxGamingFps, opts.GamingFps);
+            Assert.AreEqual(PerformanceOptions.MaxSmoothMs, opts.SmoothMs);
+            Assert.AreEqual(12, opts.SendHz);
         }
         finally
         {

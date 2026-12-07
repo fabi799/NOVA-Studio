@@ -175,6 +175,7 @@ public partial class MainWindow : Window
         Runtime.CurrentProjectPath = path;
         Runtime.History.Clear();
         Runtime.Dirty = false;
+        Runtime.RecoveryDirty = false;
         Runtime.Renderer.Invalidate();
         demandDirty = true;
         Shell.ActiveSection = NavSection.Editor;
@@ -544,10 +545,9 @@ public partial class MainWindow : Window
                 RuntimeState.Metrics.RenderSkipped++;
             }
 
-            if (Runtime.Dirty && !RuntimeState.Gaming && (nowTick - lastAutosaveTick) >= 3000)
+            if (Runtime.RecoveryDirty && !RuntimeState.Gaming && (nowTick - lastAutosaveTick) >= 3000)
             {
                 Runtime.SaveRecovery();
-                Runtime.Dirty = false;
                 lastAutosaveTick = nowTick;
             }
 
@@ -603,6 +603,7 @@ public partial class MainWindow : Window
                 Store.Save(Runtime.Project, Runtime.CurrentProjectPath);
             }
             Runtime.Dirty = false;
+            Runtime.RecoveryDirty = false;
             SafeFiles.Notice("Diseño guardado correctamente.", TimeSpan.FromSeconds(4));
             SyncShellFromRuntime();
         });
