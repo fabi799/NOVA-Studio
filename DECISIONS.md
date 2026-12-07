@@ -149,3 +149,16 @@ Este documento registra las decisiones arquitectónicas y técnicas relevantes d
 - **Decisión adoptada:** Opción 2.
 - **Justificación:** Evita pérdida de cambios o escrituras redundantes en disco, unifica una sola fuente de verdad para rangos de configuración y migra sin pérdidas tanto v4 (v1) como v5.0-rc.1..4 (v2) a v3 con copia de seguridad previa.
 - **Consecuencias y limitaciones:** Ninguna limitación relevante; el rollback restaura íntegramente `schema.json` y `performance.json` previos.
+
+---
+
+## ADR-012 — Arranque oculto estructural sin `Show()` ni `Opacity = 0.0` (`P0-08`)
+
+- **Fecha:** 2026-12-07
+- **Problema:** Al reiniciar Windows con la tarea programada `\NOVA Studio` (`--startup` + `StartHidden=true` + `SoftwareRender=true`), aparecía una ventana negra opaca `1280×760` que permanecía abierta indefinidamente. La causa raíz era que `App.cs` asignaba `window.Opacity = 0.0` y llamaba a `application.Run(window)` (que ejecuta `window.Show()`) sobre una ventana WPF no layered (`AllowsTransparency="False"`, `RenderMode.SoftwareOnly`) sin el `Hide()` en `Loaded` que tenía v4.0.0.
+- **Alternativas consideradas:**
+  1. Reintroducir `Hide()` en `Loaded` (sigue creando brevemente una ventana visible/parpadeo negro y depende de `Opacity = 0.0`).
+  2. Arrancar con `ShutdownMode.OnExplicitShutdown`, crear solo el HWND Win32 mediante `WindowInteropHelper.EnsureHandle()` y registrar el hook `WM_DEVICECHANGE` (`MainWindow.PrepareHiddenStartup()`), ejecutando `application.Run()` sin llamar a `Show()` ni alterar `Opacity`, y diferir la creación de `HomeView` hasta `RestoreWindow()`.
+- **Decisión adoptada:** Opción 2 (`EnsureHandle()` sin `Show()`), complementada con `EventWaitHandleAcl` en `App.CreateOpenSignalEvent` (para señalización entre instancias estándar/elevadas), limpieza de restos `HKCU\...\Run\NOVA Studio` en `installer/NOVA.Studio.iss`, y ampliación del sueño inactivo en `Device.cs` (`3000 ms → 30000 ms` en `Simulation || Suspended`).
+- **Justificación:** Elimina de raíz la superficie negra (Win32 `IsWindowVisible == false`, `Opacity == 1.0`, `RuntimeState.Visible == false`), ahorra memoria/CPU al no cargar `HomeView` hasta que el usuario abre la ventana y está verificado mediante prueba unitaria (`AppRuntimeTests`) y comprobación out-of-process (`--verify-hidden-startup`).
+- **Consecuencias y limitaciones:** El cierre desde bandeja/ventana cuando se arrancó oculto invoca `Application.Current.Shutdown()` explícitamente. Validado `[TEST]` y `[REAL]` out-of-process; la prueba tras reinicio físico del equipo se verificará al instalar `v5.0.0-rc.5`.

@@ -4,9 +4,19 @@ El desarrollo principal se realiza en portátil **sin la minipantalla USB Turing
 
 ## Leyenda de verificación
 
+- **[REAL]** Verificado en ejecución real sobre Windows 11 x64 (`i5-14600K` + `RTX 5070`) sin modificar datos del usuario.
 - **[TEST]** Verificado mediante pruebas automatizadas en CI/local.
 - **[SIM]** Verificado mediante `VirtualScreenPort` y `SimulatedSensorSource` usando el mismo `Renderer` y `Device`.
-- **[HW PENDIENTE]** Requiere conexión física real en el PC de sobremesa.
+- **[HW PENDIENTE]** Requiere acceso exclusivo a la pantalla física (`COM3`) o sesión elevada/juego AAA real.
+
+## Validaciones reales ya completadas en el PC de sobremesa (2026-12-07)
+
+| Área | Resultado real | Estado |
+| --- | --- | --- |
+| Arranque oculto (`P0-08`) | `--verify-hidden-startup`: `passed: true`, `hiddenWin32IsWindowVisible: false`, `hiddenOpacity: 1`, `hiddenStartupMs: 373,7 ms` | `[REAL]` / `[TEST]` |
+| Rendimiento comparativo (`v4.0.0` vs `RC5-before` vs `RC5-after`) | `scripts/run-real-perf-suite.ps1` (3 reps × 9 configs): sin regresiones, `RC5-after visible` CPU p95 `0,736 %` (vs `1,022 %` v4), `0 B` disco | `[REAL]` |
+| Impacto GPU / Gaming A/B (carga 3D OpenGL en RTX 5070) | `scripts/run-gpu-gaming-ab.ps1` (3 reps × 6 configs, sin VSync): `0,0` microstutters, Modo Gaming `−0,44 %` FPS, Ultraeficiente `0,255 %` CPU NOVA | `[REAL — OpenGL 3D]` |
+| Prueba de estabilidad prolongada 60 min | `scripts/run-endurance.ps1 -Minutes 60`: 120 muestras, CPU `0,182 %`, GDI `72–72`, `0 B` disco, sin fugas de RAM/handles/hilos | `[REAL]` |
 
 ## Lista de verificación física pendiente (PC de sobremesa)
 

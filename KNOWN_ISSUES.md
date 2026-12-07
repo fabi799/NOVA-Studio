@@ -24,6 +24,7 @@
 7. ~~`P1-02` — `AsyncGifLoading` inactivo y `failedImages` no thread-safe~~ → `ConcurrentDictionary`, cachés estáticas bloqueadas, `AsyncGifLoading = true` y bucles sin LINQ `[TEST]`.
 8. ~~`P1-03` — Autoguardado borra `Runtime.Dirty`~~ → Separado `RecoveryDirty` de `Dirty` con omisión de escrituras redundantes `[TEST]`.
 9. ~~`P1-04` — Desalineación de perfiles y límites~~ → `MigrationService` `schema.json` v3 canónico y constantes de límites compartidas en `PerformanceOptions` `[TEST]`.
+10. ~~`P0-08` — Ventana negra permanente al reiniciar Windows (`--startup` oculto)~~ → Resuelto estructuralmente mediante `ShutdownMode.OnExplicitShutdown` + `MainWindow.PrepareHiddenStartup()` (`EnsureHandle()` sin `Show()` ni `Opacity = 0.0`), carga diferida de `HomeView`, `EventWaitHandleAcl` y limpieza de `HKCU\...\Run\NOVA Studio` en el instalador (`9c4ad3f`) `[TEST]` + `[REAL]`.
 
 ## Problemas abiertos y brechas pendientes
 

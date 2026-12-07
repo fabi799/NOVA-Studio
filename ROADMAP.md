@@ -77,15 +77,25 @@
   - El lanzamiento `postinstall` usa flags compatibles con `requireAdministrator` (`shellexec`) sin provocar `CreateProcess error 740`.
 
 ### `P0-07` — Validación física completa (`HW-01`..`HW-08`) y promoción `develop` → `main` (`v5.0.0`)
-- **Estado:** `Bloqueada (requiere PC con pantalla física)`
+- **Estado:** `En curso (soak 60 min [REAL] completado; bloqueada por hardware físico COM3/UAC/AAA)`
 - **Prioridad:** `P0`
-- **Dependencias:** `P0-01`..`P0-06`
+- **Dependencias:** `P0-01`..`P0-06`, `P0-08`
 - **Archivos relevantes:** `HARDWARE_VALIDATION.md`, `scripts/run-endurance.ps1`
 - **Ref. PROJECT_SPEC.md:** `§4`, `§10`, `§12`
 - **Criterios de aceptación:**
   - Completar `HW-01`..`HW-08` con Turing Smart Screen real (`VID_1A86&PID_5722`).
-  - Completar prueba de estabilidad prolongada (`scripts/run-endurance.ps1 -Minutes 60`) sin fugas ni errores USB irrecuperables.
+  - ~~Completar prueba de estabilidad prolongada (`scripts/run-endurance.ps1 -Minutes 60`) sin fugas~~ → **Completada `[REAL]`** (`120` muestras, `0 B` disco, `GDI=72` constante, sin fugas).
   - Fusionar `develop` → `main` y etiquetar `v5.0.0`.
+
+### `P0-08` — Eliminar ventana negra al reiniciar Windows (`--startup` con `StartHidden`)
+- **Estado:** `Completada ([TEST] + [REAL])` — `EnsureHandle()` sin `Show()` ni `Opacity = 0.0`, `HomeView` diferida, `EventWaitHandleAcl`, limpieza de `HKCU\...\Run` en instalador (`9c4ad3f`)
+- **Prioridad:** `P0`
+- **Dependencias:** Ninguna
+- **Archivos relevantes:** `src/NOVA.Studio/Nova/App.cs`, `src/NOVA.Studio/MainWindow.xaml.cs`, `src/NOVA.Core/Protocol/Device.cs`, `installer/NOVA.Studio.iss`, `tests/NOVA.Studio.Tests/AppRuntimeTests.cs`
+- **Ref. PROJECT_SPEC.md:** `§2`, `§11`, `§12`
+- **Criterios de aceptación:**
+  - En arranque oculto (`--startup` + `StartHidden=true`), `Win32 IsWindowVisible == false`, `WPF IsVisible == false`, `Opacity == 1.0`, `HWND` y hook `WM_DEVICECHANGE` activos, y `HomeView` diferida hasta `RestoreWindow()`.
+  - Verificado mediante `HiddenStartupCreatesHwndWithoutShowingWindowOrBlackSurface` (`[TEST]`) y `--verify-hidden-startup` out-of-process (`[REAL]`, `passed: true`, `hiddenStartupMs: 373.7 ms`).
 
 ---
 

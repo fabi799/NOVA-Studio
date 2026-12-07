@@ -2,7 +2,7 @@
 
 Aplicación de escritorio en **.NET 10 + WPF (Windows x64)** para diseñar, previsualizar y controlar minipantallas USB Turing Smart Screen (`320×480` / `480×320`) de monitorización de hardware en tiempo real, con modo de simulación completo sin necesidad de pantalla física.
 
-> **Estado actual:** **NOVA Studio `v5.0.0-rc.4`** en la rama `develop` (en preparación para validación física y lanzamiento estable `v5.0.0`). La línea base recuperada `v4.0.0-baseline` se conserva intacta en `main`.
+> **Estado actual:** **NOVA Studio `v5.0.0-rc.5`** (pre-release en la rama `develop`, validada en pruebas reales y soak de 60 min; pendiente únicamente de validación física directa `HW-01`..`HW-08` para promover a `v5.0.0` estable). La línea base recuperada `v4.0.0-baseline` se conserva intacta en `main`.
 
 ---
 
@@ -30,7 +30,7 @@ Aplicación de escritorio en **.NET 10 + WPF (Windows x64)** para diseñar, prev
 
 ### Para ejecutar
 - Windows 10/11 `x64`.
-- Permisos de administrador (manifiesto `requireAdministrator`) para sensores completos de CPU/PawnIO y captura ETW.
+- Permisos de administrador opcionales bajo demanda (manifiesto `asInvoker` desde `v5.0.0-rc.5`, con botón de reinicio elevado y tarea programada elevada opcional para sensores completos de CPU/PawnIO y captura ETW).
 - Pantalla USB Turing Smart Screen (`VID_1A86&PID_5722`) opcional: puede utilizarse íntegramente en **Modo Simulación**.
 
 ### Para compilar desde código fuente
@@ -52,7 +52,7 @@ git checkout develop
 dotnet restore NOVA.Studio.sln
 dotnet build NOVA.Studio.sln -c Release -p:Platform=x64 --no-restore -m:1
 
-# Ejecutar batería automatizada MSTest (38 pruebas)
+# Ejecutar batería automatizada MSTest (50 pruebas)
 dotnet tests/NOVA.Studio.Tests/bin/x64/Release/net10.0-windows7.0/NOVA.Studio.Tests.dll
 
 # (Opcional) Ejecutar benchmarks de rendimiento

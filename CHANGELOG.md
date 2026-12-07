@@ -2,9 +2,10 @@
 
 Todos los cambios relevantes de este proyecto se documentan aquí siguiendo formato cronológico inverso.
 
-## [Unreleased] — 2026-12-07 (candidata `v5.0.0-rc.5` en rama `develop`, sin etiquetar)
+## [5.0.0-rc.5] — 2026-12-07 (rama `develop`)
 
-### Correcciones críticas (`fix/v5-rc5-critical-bugs`)
+### Correcciones críticas (`fix/v5-rc5-critical-bugs` + `fix/v5-rc5-black-window-and-perf`)
+- **`P0-08` — Eliminación estructural de la ventana negra al reiniciar Windows (`--startup` oculto):** eliminado el hack `Opacity = 0.0` + `application.Run(window)` en ventana WPF no layered; sustituido por `ShutdownMode.OnExplicitShutdown` + `MainWindow.PrepareHiddenStartup()` (`WindowInteropHelper.EnsureHandle()` y hook `WM_DEVICECHANGE` sin llamar a `Show()`), carga diferida de `HomeView` hasta `RestoreWindow()`, `EventWaitHandleAcl` en `App.CreateOpenSignalEvent`, limpieza de posibles restos `HKCU\...\Run\NOVA Studio` en `installer/NOVA.Studio.iss`, y ampliación de sueño inactivo en `Device.cs` (`3000 ms → 30000 ms` en `Simulation || Suspended`). Verificado `[TEST]` (`AppRuntimeTests`) y `[REAL]` (`--verify-hidden-startup`, `passed: true`, `hiddenWin32IsWindowVisible: false`).
 - **`P0-01` — Invalidación selectiva de `Renderer.staticLayers`:** introducida firma por valor `StaticLayerSignature` y `Renderer.InvalidateLayer(id)` para regenerar únicamente la capa estática modificada sin vaciar el resto de la caché; las capas con sensor enlazado se evalúan dinámicamente.
 - **`P0-02` — Eliminación del techo artificial de 4 FPS (`250 ms`):** nuevo `FrameScheduler` monotónico sobre `Environment.TickCount64` que separa cadencia de UI, animaciones/suavizado, modo Gaming y límite USB `SendHz` sin incrementar el consumo en reposo.
 - **`P0-03` — Actualizador SemVer 2.0:** implementado `SemVersion` en `UpdateService` (precedencia exacta `alpha < beta < rc.2 < rc.10 < estable`, protección contra downgrades, rechazo de tags malformados) y lectura de `AssemblyInformationalVersion` (`5.0.0-rc.5`) en `SettingsView`.
@@ -12,12 +13,12 @@ Todos los cambios relevantes de este proyecto se documentan aquí siguiendo form
 - **`P0-05` — Suspensión Windows (`SCREEN_OFF`):** `Device.Loop` envía `Protocol.Command(108)` antes de cerrar el puerto al suspender y limpia `previous`/`backoff` para reanudación íntegra (`[SIM]`, pendiente validación física `HW-05`).
 - **`P0-06` — Privilegios mínimos e Inno Setup (parcial, pendiente validación UAC):** `app.manifest` cambiado a `asInvoker`, `--install-config` ejecutado elevado en `installer/NOVA.Studio.iss`, `postinstall` con `runascurrentuser shellexec` y guardia de límites para `--migrate` en `Deployment.Configure`.
 
-### Rendimiento, eficiencia y persistencia (`perf/v5-rc5-efficiency`)
+### Rendimiento, eficiencia, persistencia y validación real (`perf/v5-rc5-efficiency` + `fix/v5-rc5-black-window-and-perf`)
 - **`P1-01` — Biblioteca multimedia y `ThumbnailService`:** caché LRU acotada a `24 MiB` con `SemaphoreSlim(2)`, invalidación por `LastWriteTimeUtc`, `GetProjectThumbnail` escalado y carga asíncrona cancelable en `LibraryView` reutilizando un único `Renderer`.
 - **`P1-02` — GIF asíncrono y optimización de `Renderer`:** `failedImages` migrado a `ConcurrentDictionary`, cachés estáticas protegidas con `lock`, `AsyncGifLoading = true` conectado a `ImageReady`, bucles indexados sin LINQ en `Animated`/`AnimationStamp`/`VisualInterval`, omisión de `TranslateTransform(0,0)` y `Sensors.CopyTrail` reutilizando `chartScratch`.
 - **`P1-03` — Autoguardado y `Dirty`:** separación de `Dirty` vs `RecoveryDirty` en `AppRuntime` con deduplicación de escritura en `SaveRecovery()` y protección `saveGate`.
 - **`P1-04` — Migraciones v3 y límites unificados:** `MigrationService` actualizado a `schema.json` v3 canónico (`Ultraeficiente`/`Rendimiento visual`) y constantes de límites compartidas entre `Configuration.Normalize` y `SettingsView`.
-- **Pruebas y benchmarks:** ampliada la suite MSTest de `38` a **`48/48` pruebas aprobadas** (`Release x64` y `Debug x64` con `0 errores, 0 advertencias`) y añadidos 4 escenarios reproducibles en `NOVA.Studio.Benchmarks` (comparativa Antes/Después en `BENCHMARKS.md`).
+- **Pruebas, benchmarks y soak real de 60 minutos:** suite MSTest ampliada a **`50/50` aprobadas** (`Release x64` y `Debug x64` con `0 errores, 0 advertencias`); validación real en equipo `i5-14600K + RTX 5070` (`scripts/run-real-perf-suite.ps1`, `scripts/run-gpu-gaming-ab.ps1` con `0,0` microstutters e impacto `< 1 %` FPS en carga 3D OpenGL, y `scripts/run-endurance.ps1 -Minutes 60` con `120` muestras, `0 B` disco, `GDI=72` constante y sin fugas; detalle en `BENCHMARKS.md`).
 
 ### Recuperación del repositorio, auditoría de código, documentación persistente e infraestructura (2026-12-06)
 - **Auditoría de código real (`v5.0.0-rc.4` / `1a41690`):** contrastada toda la documentación frente a la implementación real, identificando y priorizando defectos reales en `KNOWN_ISSUES.md` y `ROADMAP.md` (`P0-01`..`P0-06` y `P1-01`..`P1-05`).
