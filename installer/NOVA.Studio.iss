@@ -54,3 +54,7 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 
 [UninstallRun]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--unregister-task"; Flags: runhidden waituntilterminated; RunOnceId: "UnregisterNovaTask"
+
+[Registry]
+; Clean any stale portable HKCU Run autostart entry for NOVA Studio only (prevents duplicate launch alongside Scheduled Task)
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "NOVA Studio"; Flags: deletevalue uninsdeletevalue
