@@ -22,6 +22,7 @@ public sealed class AppRuntime : IAsyncDisposable, IDisposable
     public bool Dirty { get; set; }
     public Sensors Sensors { get; }
     public Renderer Renderer { get; }
+    public ThumbnailService Thumbnails { get; } = new();
     public History History { get; }
     public Device Device { get; private set; }
     public Stopwatch Uptime { get; } = Stopwatch.StartNew();
@@ -169,6 +170,7 @@ public sealed class AppRuntime : IAsyncDisposable, IDisposable
             diagnosticMeter?.Dispose();
             diagnosticMeter = null;
         }
+        Thumbnails.Clear();
         Device.Dispose();
         Sensors.Dispose();
     }
@@ -185,6 +187,7 @@ public sealed class AppRuntime : IAsyncDisposable, IDisposable
             diagnosticMeter?.Dispose();
             diagnosticMeter = null;
         }
+        Thumbnails.Clear();
         await Task.WhenAll(Task.Run(Device.Dispose), Task.Run(Sensors.Dispose)).ConfigureAwait(false);
     }
 }

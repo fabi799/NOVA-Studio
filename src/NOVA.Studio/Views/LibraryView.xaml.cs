@@ -53,6 +53,7 @@ public partial class LibraryView : UserControl
 {
     private readonly MainWindow host;
     private readonly ObservableCollection<LibraryItem> displayed = new();
+    private readonly Renderer thumbRenderer = new();
     private List<LibraryItem> allItems = new();
     private HashSet<string> favorites = new(StringComparer.OrdinalIgnoreCase);
     private string activeFilter = "All";
@@ -63,9 +64,19 @@ public partial class LibraryView : UserControl
         this.host = host;
         InitializeComponent();
         LibraryList.ItemsSource = displayed;
-        Unloaded += (_, _) => loadCts?.Cancel();
+        Unloaded += (_, _) => CancelPendingLoad();
         LoadFavorites();
         RefreshLibrary();
+    }
+
+    private void CancelPendingLoad()
+    {
+        CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, null);
+        if (prev != null)
+        {
+            try { prev.Cancel(); } catch { }
+            prev.Dispose();
+        }
     }
 
     private string FavoritesPath => Path.Combine(Store.Root, "favorites.json");
@@ -102,93 +113,106 @@ public partial class LibraryView : UserControl
 
     public void RefreshLibrary()
     {
-        loadCts?.Cancel();
-        loadCts = new CancellationTokenSource();
-        CancellationToken ct = loadCts.Token;
+        CancelPendingLoad();
+        CancellationTokenSource cts = new();
+        loadCts = cts;
+        CancellationToken ct = cts.Token;
+        HashSet<string> favSnapshot = new(favorites, StringComparer.OrdinalIgnoreCase);
+        string projectsDir = Store.Projects;
+        string assetsDir = Store.Assets;
 
-        List<LibraryItem> items = new();
-
-        if (Directory.Exists(Store.Projects))
+        _ = Task.Run(async () =>
         {
-            foreach (string file in Directory.GetFiles(Store.Projects, "*.json").OrderByDescending(File.GetLastWriteTimeUtc))
+            List<LibraryItem> items = new();
+
+            if (Directory.Exists(projectsDir))
             {
-                try
+                foreach (string file in Directory.GetFiles(projectsDir, "*.json").OrderByDescending(File.GetLastWriteTimeUtc))
                 {
-                    Project p = Store.Load(file);
-                    string id = "proj:" + Path.GetFileName(file);
-                    items.Add(new LibraryItem
+                    if (ct.IsCancellationRequested) return;
+                    try
                     {
-                        Kind = "Project",
-                        Id = id,
-                        Title = p.Name,
-                        Subtitle = $"Diseño guardado · {p.Width}×{p.Height} · {p.Layers.Count} capas",
-                        FilePath = file,
-                        IsFavorite = favorites.Contains(id)
-                    });
-                }
-                catch
-                {
+                        Project p = Store.Load(file);
+                        string id = "proj:" + Path.GetFileName(file);
+                        items.Add(new LibraryItem
+                        {
+                            Kind = "Project",
+                            Id = id,
+                            Title = p.Name,
+                            Subtitle = $"Diseño guardado · {p.Width}×{p.Height} · {p.Layers.Count} capas",
+                            FilePath = file,
+                            IsFavorite = favSnapshot.Contains(id)
+                        });
+                    }
+                    catch
+                    {
+                    }
                 }
             }
-        }
 
-        foreach (Project tpl in Templates.All())
-        {
-            string id = "tpl:" + tpl.Name;
-            items.Add(new LibraryItem
+            foreach (Project tpl in Templates.All())
             {
-                Kind = "Template",
-                Id = id,
-                Title = tpl.Name,
-                Subtitle = $"Plantilla oficial · {tpl.Width}×{tpl.Height} · {tpl.Layers.Count} capas",
-                TemplateProject = tpl,
-                IsFavorite = favorites.Contains(id)
-            });
-        }
-
-        if (Directory.Exists(Store.Assets))
-        {
-            foreach (string file in Directory.GetFiles(Store.Assets))
-            {
-                string name = Path.GetFileName(file);
-                string id = "asset:" + name;
-                long kb = Math.Max(1, new FileInfo(file).Length / 1024);
+                if (ct.IsCancellationRequested) return;
+                string id = "tpl:" + tpl.Name;
                 items.Add(new LibraryItem
                 {
-                    Kind = "Asset",
+                    Kind = "Template",
                     Id = id,
-                    Title = name,
-                    Subtitle = $"Recurso gráfico · {kb} KiB",
-                    FilePath = file,
-                    IsFavorite = favorites.Contains(id)
+                    Title = tpl.Name,
+                    Subtitle = $"Plantilla oficial · {tpl.Width}×{tpl.Height} · {tpl.Layers.Count} capas",
+                    TemplateProject = tpl,
+                    IsFavorite = favSnapshot.Contains(id)
                 });
             }
-        }
 
-        allItems = items;
-        ApplyFilter();
+            if (Directory.Exists(assetsDir))
+            {
+                foreach (string file in Directory.GetFiles(assetsDir))
+                {
+                    if (ct.IsCancellationRequested) return;
+                    string name = Path.GetFileName(file);
+                    string id = "asset:" + name;
+                    long kb = Math.Max(1, new FileInfo(file).Length / 1024);
+                    items.Add(new LibraryItem
+                    {
+                        Kind = "Asset",
+                        Id = id,
+                        Title = name,
+                        Subtitle = $"Recurso gráfico · {kb} KiB",
+                        FilePath = file,
+                        IsFavorite = favSnapshot.Contains(id)
+                    });
+                }
+            }
 
-        // Generate asset & project/template thumbnails asynchronously so Library opens immediately with real previews
-        _ = Task.Run(() =>
-        {
+            if (ct.IsCancellationRequested) return;
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (ct.IsCancellationRequested) return;
+                allItems = items;
+                ApplyFilter();
+            });
+
             foreach (LibraryItem item in items)
             {
-                if (ct.IsCancellationRequested)
-                {
-                    return;
-                }
+                if (ct.IsCancellationRequested) return;
+
                 if (item.Kind == "Asset" && File.Exists(item.FilePath))
                 {
                     try
                     {
-                        BitmapImage bi = new();
-                        bi.BeginInit();
-                        bi.CacheOption = BitmapCacheOption.OnLoad;
-                        bi.DecodePixelWidth = 96;
-                        bi.UriSource = new Uri(item.FilePath, UriKind.Absolute);
-                        bi.EndInit();
-                        bi.Freeze();
-                        Dispatcher.BeginInvoke(() => item.Thumbnail = bi);
+                        BitmapSource? thumb = await host.Runtime.Thumbnails.GetAssetThumbnailAsync(item.FilePath, ct).ConfigureAwait(false);
+                        if (thumb != null && !ct.IsCancellationRequested)
+                        {
+                            _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+                            {
+                                if (!ct.IsCancellationRequested) item.Thumbnail = thumb;
+                            });
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
                     }
                     catch
                     {
@@ -196,22 +220,34 @@ public partial class LibraryView : UserControl
                 }
                 else if (item.Kind is "Project" or "Template")
                 {
-                    Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+                    long versionTicks = item.Kind == "Project" && File.Exists(item.FilePath)
+                        ? File.GetLastWriteTimeUtc(item.FilePath).Ticks
+                        : 1L;
+
+                    await Dispatcher.InvokeAsync(() =>
                     {
                         if (ct.IsCancellationRequested) return;
                         try
                         {
-                            Project? proj = item.TemplateProject ?? (File.Exists(item.FilePath) ? Store.Load(item.FilePath) : null);
-                            if (proj == null) return;
-                            Renderer thumbRenderer = new();
-                            RenderTargetBitmap rendered = thumbRenderer.Render(proj, host.Runtime.Sensors, reuse: false);
-                            rendered.Freeze();
-                            item.Thumbnail = rendered;
+                            BitmapSource? thumb = host.Runtime.Thumbnails.GetProjectThumbnail(
+                                item.Id,
+                                versionTicks,
+                                () =>
+                                {
+                                    Project? proj = item.TemplateProject ?? (File.Exists(item.FilePath) ? Store.Load(item.FilePath) : null);
+                                    if (proj == null) return null;
+                                    thumbRenderer.Invalidate();
+                                    return thumbRenderer.Render(proj, host.Runtime.Sensors, reuse: true);
+                                });
+                            if (thumb != null)
+                            {
+                                item.Thumbnail = thumb;
+                            }
                         }
                         catch
                         {
                         }
-                    });
+                    }, System.Windows.Threading.DispatcherPriority.Background);
                 }
             }
         }, ct);

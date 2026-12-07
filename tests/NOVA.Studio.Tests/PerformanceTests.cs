@@ -148,6 +148,49 @@ public sealed class PerformanceTests
         Assert.AreEqual(FrameScheduler.IdleHiddenTickMs, idleTickMs);
     }
 
+    [TestMethod]
+    public async Task ThumbnailServiceEnforcesMemoryBudgetInvalidatesOnMtimeAndCancels()
+    {
+        string root = TestHelpers.CreateIsolatedRoot("nova_thumb_");
+        try
+        {
+            string[] files = new string[4];
+            for (int i = 0; i < files.Length; i++)
+            {
+                files[i] = Path.Combine(root, $"img_{i}.png");
+                using System.Drawing.Bitmap bmp = new(320, 480);
+                bmp.Save(files[i], System.Drawing.Imaging.ImageFormat.Png);
+            }
+
+            // Budget of 200 KiB fits ~2 scaled 120x180 (~86 KiB each) thumbnails, forcing LRU eviction on 4 images
+            ThumbnailService svc = new(maxBytes: 200L * 1024L, maxConcurrentDecodes: 2) { DecodeWidth = 120 };
+            foreach (string f in files)
+            {
+                var img = await svc.GetAssetThumbnailAsync(f);
+                Assert.IsNotNull(img);
+                Assert.AreEqual(120, img.PixelWidth);
+            }
+            Assert.IsTrue(svc.TotalBytes <= svc.MaxBytes, $"LRU budget exceeded: {svc.TotalBytes} > {svc.MaxBytes}");
+            Assert.IsTrue(svc.Count <= 2, $"Expected LRU eviction to <= 2 items, got {svc.Count}");
+
+            // Mtime invalidation reloads cleanly
+            var before = svc.GetAssetThumbnail(files[3]);
+            File.SetLastWriteTimeUtc(files[3], DateTime.UtcNow.AddSeconds(5));
+            var after = svc.GetAssetThumbnail(files[3]);
+            Assert.IsNotNull(after);
+            Assert.AreNotSame(before, after, "ThumbnailService must invalidate when file mtime changes.");
+
+            // Cancellation token stops async decode immediately
+            using System.Threading.CancellationTokenSource cts = new();
+            cts.Cancel();
+            await Assert.ThrowsExceptionAsync<TaskCanceledException>(() => svc.GetAssetThumbnailAsync(files[0], cts.Token));
+        }
+        finally
+        {
+            TestHelpers.CleanupRoot(root);
+        }
+    }
+
     private static void PaintBox(byte[] buf, int strideW, int x, int y, int w, int h, byte b, byte g, byte r)
     {
         for (int row = y; row < y + h; row++)
