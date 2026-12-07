@@ -88,11 +88,11 @@ public partial class SettingsView : UserControl
 
         if (ProfileCombo.SelectedItem is string selectedProf) o.Profile = selectedProf;
         if (PriorityCombo.SelectedItem is string prio) o.Priority = prio;
-        if (int.TryParse(RenderHzBox.Text, out int rhz)) o.RenderHz = Math.Clamp(rhz, 1, 60);
-        if (int.TryParse(SendHzBox.Text, out int shz)) o.SendHz = Math.Clamp(shz, 1, 30);
-        if (int.TryParse(GamingFpsBox.Text, out int gfps)) o.GamingFps = Math.Clamp(gfps, 1, 60);
-        if (int.TryParse(SmoothMsBox.Text, out int sms)) o.SmoothMs = Math.Clamp(sms, 0, 2000);
-        if (int.TryParse(StartupDelayBox.Text, out int sdelay)) o.StartupDelay = Math.Clamp(sdelay, 0, 300);
+        if (int.TryParse(RenderHzBox.Text, out int rhz)) o.RenderHz = Math.Clamp(rhz, PerformanceOptions.MinRenderHz, PerformanceOptions.MaxRenderHz);
+        if (int.TryParse(SendHzBox.Text, out int shz)) o.SendHz = Math.Clamp(shz, PerformanceOptions.MinSendHz, PerformanceOptions.MaxSendHz);
+        if (int.TryParse(GamingFpsBox.Text, out int gfps)) o.GamingFps = Math.Clamp(gfps, PerformanceOptions.MinGamingFps, PerformanceOptions.MaxGamingFps);
+        if (int.TryParse(SmoothMsBox.Text, out int sms)) o.SmoothMs = Math.Clamp(sms, PerformanceOptions.MinSmoothMs, PerformanceOptions.MaxSmoothMs);
+        if (int.TryParse(StartupDelayBox.Text, out int sdelay)) o.StartupDelay = Math.Clamp(sdelay, PerformanceOptions.MinStartupDelay, PerformanceOptions.MaxStartupDelay);
 
         o.AutoGaming = AutoGamingCheck.IsChecked == true;
         o.CaptureFps = CaptureFpsCheck.IsChecked == true;

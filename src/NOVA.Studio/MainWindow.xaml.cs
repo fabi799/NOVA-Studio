@@ -78,6 +78,7 @@ public partial class MainWindow : Window
 
         Shell.SectionChanged += OnSectionChanged;
         OnSectionChanged(Shell.ActiveSection);
+        Runtime.Renderer.ImageReady += OnRendererImageReady;
 
         InitSystemIntegration();
         EnvironmentPolicy.Priority();
@@ -174,6 +175,7 @@ public partial class MainWindow : Window
         Runtime.CurrentProjectPath = path;
         Runtime.History.Clear();
         Runtime.Dirty = false;
+        Runtime.RecoveryDirty = false;
         Runtime.Renderer.Invalidate();
         demandDirty = true;
         Shell.ActiveSection = NavSection.Editor;
@@ -244,6 +246,17 @@ public partial class MainWindow : Window
         Shell.IsSimulation = Runtime.Preferences.Simulation;
         Shell.IsLightTheme = Runtime.Preferences.Light;
         Shell.RefreshNotice();
+    }
+
+    private void OnRendererImageReady(string _)
+    {
+        if (closing || resourcesReleased) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (closing || resourcesReleased) return;
+            invalidateFrame = true;
+            RenderFrame(force: false);
+        });
     }
 
     private void InitSystemIntegration()
@@ -532,10 +545,9 @@ public partial class MainWindow : Window
                 RuntimeState.Metrics.RenderSkipped++;
             }
 
-            if (Runtime.Dirty && !RuntimeState.Gaming && (nowTick - lastAutosaveTick) >= 3000)
+            if (Runtime.RecoveryDirty && !RuntimeState.Gaming && (nowTick - lastAutosaveTick) >= 3000)
             {
                 Runtime.SaveRecovery();
-                Runtime.Dirty = false;
                 lastAutosaveTick = nowTick;
             }
 
@@ -591,6 +603,7 @@ public partial class MainWindow : Window
                 Store.Save(Runtime.Project, Runtime.CurrentProjectPath);
             }
             Runtime.Dirty = false;
+            Runtime.RecoveryDirty = false;
             SafeFiles.Notice("Diseño guardado correctamente.", TimeSpan.FromSeconds(4));
             SyncShellFromRuntime();
         });
@@ -680,6 +693,7 @@ public partial class MainWindow : Window
             }
         }
 
+        Runtime.Renderer.ImageReady -= OnRendererImageReady;
         openRegistration?.Unregister(null);
         openSignal?.Dispose();
         SystemEvents.SessionSwitch -= OnSessionSwitch;

@@ -13,15 +13,30 @@ public sealed class AppRuntime : IAsyncDisposable, IDisposable
     private readonly object meterGate = new();
     private readonly object saveGate = new();
     private ProcessMeter? diagnosticMeter;
+    private string? lastSavedRecoveryJson;
+    private bool dirty;
     private bool disposed;
 
     public Preferences Preferences { get; private set; }
     public PerformanceOptions Options => RuntimeState.Options;
     public Project Project { get; set; }
     public string CurrentProjectPath { get; set; } = "";
-    public bool Dirty { get; set; }
+    public bool Dirty
+    {
+        get => dirty;
+        set
+        {
+            dirty = value;
+            if (value)
+            {
+                RecoveryDirty = true;
+            }
+        }
+    }
+    public bool RecoveryDirty { get; set; }
     public Sensors Sensors { get; }
     public Renderer Renderer { get; }
+    public ThumbnailService Thumbnails { get; } = new();
     public History History { get; }
     public Device Device { get; private set; }
     public Stopwatch Uptime { get; } = Stopwatch.StartNew();
@@ -46,7 +61,7 @@ public sealed class AppRuntime : IAsyncDisposable, IDisposable
             Sensors.Start(Preferences.Motherboard);
         }
 
-        Renderer = new Renderer();
+        Renderer = new Renderer { AsyncGifLoading = true };
         History = new History();
         Device = new Device(Preferences, portFactory, portDetector);
     }
@@ -100,11 +115,22 @@ public sealed class AppRuntime : IAsyncDisposable, IDisposable
         }
     }
 
-    public void SaveRecovery()
+    public bool SaveRecovery()
     {
         lock (saveGate)
         {
-            Store.Save(Project, Path.Combine(Store.Root, "autosave.json"));
+            string autosavePath = Path.Combine(Store.Root, "autosave.json");
+            Store.Validate(Project);
+            string serialized = Store.Serialize(Project);
+            if (string.Equals(serialized, lastSavedRecoveryJson, StringComparison.Ordinal) && File.Exists(autosavePath))
+            {
+                RecoveryDirty = false;
+                return false;
+            }
+            Store.Atomic(autosavePath, serialized);
+            lastSavedRecoveryJson = serialized;
+            RecoveryDirty = false;
+            return true;
         }
     }
 
@@ -147,6 +173,8 @@ public sealed class AppRuntime : IAsyncDisposable, IDisposable
             Project = LoadInitialProject();
             CurrentProjectPath = "";
             Dirty = false;
+            RecoveryDirty = false;
+            lastSavedRecoveryJson = null;
             History.Clear();
             Renderer.Invalidate();
             Sensors.Interval = Preferences.SensorMs;
@@ -169,6 +197,7 @@ public sealed class AppRuntime : IAsyncDisposable, IDisposable
             diagnosticMeter?.Dispose();
             diagnosticMeter = null;
         }
+        Thumbnails.Clear();
         Device.Dispose();
         Sensors.Dispose();
     }
@@ -185,6 +214,7 @@ public sealed class AppRuntime : IAsyncDisposable, IDisposable
             diagnosticMeter?.Dispose();
             diagnosticMeter = null;
         }
+        Thumbnails.Clear();
         await Task.WhenAll(Task.Run(Device.Dispose), Task.Run(Sensors.Dispose)).ConfigureAwait(false);
     }
 }

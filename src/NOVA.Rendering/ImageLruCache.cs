@@ -41,7 +41,7 @@ public sealed class ImageLruCache<T> where T : class
 
     public ImageLruCache(long maxBytes = 48L * 1024L * 1024L)
     {
-        MaxBytes = Math.Max(1024 * 1024, maxBytes);
+        MaxBytes = Math.Max(64 * 1024, maxBytes);
     }
 
     public bool TryGet(string key, out T? value)
@@ -92,6 +92,21 @@ public sealed class ImageLruCache<T> where T : class
                 map.Remove(tail.Value.Key);
                 TotalBytes -= tail.Value.Bytes;
             }
+        }
+    }
+
+    public bool Remove(string key)
+    {
+        lock (gate)
+        {
+            if (map.TryGetValue(key, out LinkedListNode<Node>? node))
+            {
+                lru.Remove(node);
+                map.Remove(key);
+                TotalBytes -= node.Value.Bytes;
+                return true;
+            }
+            return false;
         }
     }
 

@@ -154,6 +154,21 @@ public sealed class Sensors : IDisposable
 		}
 	}
 
+	public void CopyTrail(string id, List<double> destination)
+	{
+		destination.Clear();
+		lock (sync)
+		{
+			if (history.TryGetValue(id, out Queue<double>? value))
+			{
+				foreach (double sample in value)
+				{
+					destination.Add(sample);
+				}
+			}
+		}
+	}
+
 	public (Reading? Reading, double? Visual) GetWithVisual(string id)
 	{
 		Expire();

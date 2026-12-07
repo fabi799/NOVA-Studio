@@ -133,4 +133,35 @@ public sealed class AppRuntimeTests
             TestHelpers.CleanupRoot(root);
         }
     }
+
+    [TestMethod]
+    public async Task AutosavePreservesDirtyFlagSkipsRedundantWritesAndHandlesRepeatedLifecycle()
+    {
+        string root = TestHelpers.CreateIsolatedRoot("nova_dirty_");
+        try
+        {
+            for (int cycle = 0; cycle < 3; cycle++)
+            {
+                using AppRuntime runtime = new(portFactory: _ => new FakePort(), portDetector: () => null, startSensors: false);
+                runtime.Project.Name = $"Cycle_{cycle}";
+                runtime.Dirty = true;
+                Assert.IsTrue(runtime.Dirty);
+                Assert.IsTrue(runtime.RecoveryDirty);
+
+                // First SaveRecovery writes autosave.json, clears RecoveryDirty, and preserves Dirty=true
+                Assert.IsTrue(runtime.SaveRecovery(), "First SaveRecovery should write to disk.");
+                Assert.IsFalse(runtime.RecoveryDirty, "RecoveryDirty should clear after SaveRecovery.");
+                Assert.IsTrue(runtime.Dirty, "Dirty must remain true until user explicitly saves project file.");
+
+                // Second SaveRecovery with unchanged project skips redundant disk write
+                Assert.IsFalse(runtime.SaveRecovery(), "Identical project must skip redundant autosave disk write.");
+
+                await runtime.DisposeAsync();
+            }
+        }
+        finally
+        {
+            TestHelpers.CleanupRoot(root);
+        }
+    }
 }

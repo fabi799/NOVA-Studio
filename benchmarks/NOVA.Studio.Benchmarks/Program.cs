@@ -69,6 +69,7 @@ internal static class Program
             Console.WriteLine();
 
             BenchmarkShinobiRender(workspace);
+            BenchmarkSyntheticComplexAndStaticEdit(scratchRoot);
             BenchmarkImageCacheThrash();
             BenchmarkGifDecode(scratchRoot);
             BenchmarkLibraryLoad(scratchRoot);
@@ -188,6 +189,47 @@ internal static class Program
         });
     }
 
+    private static void BenchmarkSyntheticComplexAndStaticEdit(string scratchRoot)
+    {
+        string bgPng = Path.Combine(scratchRoot, "synth_bg.png");
+        CreatePng(bgPng, 320, 480, 77);
+        string assetId = Store.AddAsset(bgPng);
+
+        Project complex = new() { Name = "Synthetic 31L", Width = 320, Height = 480, Background = "#080B12" };
+        complex.Layers.Add(new Layer { Id = "bg", Name = "BG", Kind = "Image", X = 0, Y = 0, Width = 320, Height = 480, Asset = assetId });
+        for (int i = 0; i < 5; i++)
+            complex.Layers.Add(new Layer { Id = $"c{i}", Name = $"Card{i}", Kind = "Rectangle", X = 10, Y = 10 + i * 90, Width = 300, Height = 80 });
+        for (int i = 0; i < 12; i++)
+            complex.Layers.Add(new Layer { Id = $"t{i}", Name = $"Lbl{i}", Kind = "Text", Text = $"Label {i}", X = 16, Y = 14 + i * 36, Width = 120, Height = 24 });
+        string[] sensorIds = ["cpu.load", "cpu.power", "cpu.temp", "gpu.load", "gpu.temp", "gpu.power", "gpu.clock", "gpu.voltage", "gpu.vram", "system.ram.used", "system.ram.load"];
+        for (int i = 0; i < sensorIds.Length; i++)
+            complex.Layers.Add(new Layer { Id = $"s{i}", Name = $"S{i}", Kind = "Sensor", Sensor = sensorIds[i], X = 150, Y = 14 + i * 40, Width = 140, Height = 28 });
+        complex.Layers.Add(new Layer { Id = "b1", Name = "BarCPU", Kind = "Bar", Sensor = "cpu.load", X = 16, Y = 420, Width = 288, Height = 12 });
+        complex.Layers.Add(new Layer { Id = "b2", Name = "BarGPU", Kind = "Bar", Sensor = "gpu.load", X = 16, Y = 444, Width = 288, Height = 12 });
+
+        using Sensors sensors = new();
+        SimulatedSensorSource sim = new() { Scenario = SimulationScenario.Gaming };
+        sensors.ApplySimulatedReadings(sim.Sample(0.5));
+        Renderer renderer = new();
+
+        Measure("Render Synthetic 31L (reuse=true, 200f)", warmup: 10, iterations: 200, () =>
+        {
+            RenderTargetBitmap bmp = renderer.Render(complex, sensors, reuse: true);
+            byte[] rented = Renderer.RentPixels(bmp);
+            ArrayPool<byte>.Shared.Return(rented);
+        });
+
+        Layer editable = complex.Layers.First(l => l.Id == "t0");
+        int step = 0;
+        Measure("Render Static Layer Single Edit (100f)", warmup: 5, iterations: 100, () =>
+        {
+            editable.Text = $"Edit {++step % 100}";
+            RenderTargetBitmap bmp = renderer.Render(complex, sensors, reuse: true);
+            byte[] rented = Renderer.RentPixels(bmp);
+            ArrayPool<byte>.Shared.Return(rented);
+        });
+    }
+
     private static void BenchmarkImageCacheThrash()
     {
         Project p = new() { Name = "CacheTest", Width = 320, Height = 480 };
@@ -236,6 +278,17 @@ internal static class Program
                 throw new InvalidOperationException($"Unexpected frame count: {res.Frames.Length}");
             }
         });
+
+        string gifAsset = Store.AddAsset(gifPath);
+        Project gifProj = new() { Name = "GifStep", Width = 320, Height = 480, BackgroundAsset = gifAsset };
+        using Sensors sensors = new();
+        Renderer r = new();
+        _ = r.Render(gifProj, sensors, reuse: true); // warm LRU cache
+        Measure("GIF Playback Cached Stamp+Check (500 ticks)", warmup: 20, iterations: 500, () =>
+        {
+            _ = r.Animated(gifProj);
+            _ = r.AnimationStamp(gifProj);
+        });
     }
 
     private static void BenchmarkLibraryLoad(string scratchRoot)
@@ -271,6 +324,26 @@ internal static class Program
                 using FileStream fs = new(file, FileMode.Open, FileAccess.Read, FileShare.Read);
                 BitmapDecoder dec = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
                 _ = dec.Frames[0];
+            }
+        });
+
+        string[] assetFiles = Directory.GetFiles(Store.Assets);
+        Measure("ThumbnailService Cold Load (15 PNGs)", warmup: 1, iterations: 5, () =>
+        {
+            ThumbnailService coldSvc = new() { DecodeWidth = 120 };
+            foreach (string f in assetFiles)
+            {
+                _ = coldSvc.GetAssetThumbnail(f);
+            }
+        });
+
+        ThumbnailService warmSvc = new() { DecodeWidth = 120 };
+        foreach (string f in assetFiles) _ = warmSvc.GetAssetThumbnail(f);
+        Measure("ThumbnailService Cached Load (15 PNGs)", warmup: 5, iterations: 100, () =>
+        {
+            foreach (string f in assetFiles)
+            {
+                _ = warmSvc.GetAssetThumbnail(f);
             }
         });
     }
