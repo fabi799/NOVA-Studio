@@ -2,10 +2,14 @@
 
 Todos los cambios relevantes de este proyecto se documentan aquí siguiendo formato cronológico inverso.
 
-## [Unreleased] — 2026-12-07 (post-`v5.0.0-rc.5` en rama `develop`, bloqueado para `v5.0.0` estable por `HW-01`..`HW-08`)
+## [5.0.1] — 2026-12-07 (Estable, rama `main`)
 
-- **Optimización de demanda de sensores en simulación (`ADR-013`):** `MainWindow.ConfigureDemand()` ahora mantiene inactivo el sondeo hardware de `LibreHardwareMonitorLib` mientras `Simulation.UseSimulatedSensors == true`, reduciendo la CPU estacionaria en simulación de `0,182 %` a **`0,067 %`** (`−63,2 %`) y la CPU de Modo Gaming bajo carga 3D de `0,346 %` a **`0,209 %`** (`−39,6 %`).
-- **Benchmark final real de 11 escenarios (`scripts/run-final-resource-benchmark.ps1`):** arranque en frío/caliente sobre `NOVA.Studio.exe` (`Release x64` `asInvoker`), muestreo de CPU máx/p95 y RAM máx en `--profile-probe`, `nvidia-smi` (GPU/VRAM/ΔW), carga 3D RTX 5070 y soak post-optimización; suite MSTest ampliada a **`51/51` aprobadas**.
+Promoción estable de NOVA Studio 5.0 autorizada tras confirmación física del usuario sobre la candidata `v5.0.0-rc.5` y validación real completa de los 11 escenarios (`i5-14600K` + `RTX 5070`, `51/51` pruebas MSTest, soak de 60 min + 10 min post-optimización sin fugas).
+
+- **Versión estable `5.0.1`:** eliminados los sufijos `-rc.*` en todos los ensamblados (`AssemblyVersion`/`AssemblyFileVersion = 5.0.1.0`, `AssemblyInformationalVersion = 5.0.1`), `MigrationService` (`schema.json` v3) e `installer/NOVA.Studio.iss`.
+- **Optimización de demanda de sensores en simulación (`ADR-013`):** `MainWindow.ConfigureDemand()` mantiene inactivo el sondeo hardware de `LibreHardwareMonitorLib` mientras `Simulation.UseSimulatedSensors == true`, reduciendo la CPU estacionaria en simulación de `0,182 %` a **`0,067 %`** (`−63,2 %`) y la CPU de Modo Gaming bajo carga 3D de `0,346 %` a **`0,209 %`** (`−39,6 %`).
+- **Benchmark final real de 11 escenarios (`scripts/run-final-resource-benchmark.ps1`):** arranque en frío/caliente sobre `NOVA.Studio.exe` (`Release x64` `asInvoker`: `562,3 / 469,0 ms` oculto, `565,8 / 531,8 ms` visible), muestreo de CPU máx/p95 y RAM máx en `--profile-probe`, `nvidia-smi` (GPU/VRAM/ΔW ~0 W), carga 3D RTX 5070 (`612,1 vs 614,5 FPS`, `−0,39 %`, `0,0` stutters) y soak post-optimización; suite MSTest **`51/51` aprobadas**.
+- **Incluye todas las correcciones críticas de la serie `v5.0.0-rc.1`..`rc.5`:** `P0-01`..`P0-06`, `P0-08` (eliminación estructural de ventana negra al reiniciar Windows) y `P1-01`..`P1-04`.
 
 ## [5.0.0-rc.5] — 2026-12-07 (rama `develop`)
 

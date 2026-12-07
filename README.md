@@ -2,7 +2,7 @@
 
 Aplicación de escritorio en **.NET 10 + WPF (Windows x64)** para diseñar, previsualizar y controlar minipantallas USB Turing Smart Screen (`320×480` / `480×320`) de monitorización de hardware en tiempo real, con modo de simulación completo sin necesidad de pantalla física.
 
-> **Estado actual:** **NOVA Studio `v5.0.0-rc.5`** (pre-release en la rama `develop`, validada en pruebas reales y soak de 60 min; pendiente únicamente de validación física directa `HW-01`..`HW-08` para promover a `v5.0.0` estable). La línea base recuperada `v4.0.0-baseline` se conserva intacta en `main`.
+> **Estado actual:** **NOVA Studio `v5.0.1` (Estable)** publicada en `main` y `NOVA-Studio-Releases` (Latest Release). La línea base histórica `v4.0.0-baseline` permanece preservada en etiqueta `v4.0.0-baseline`.
 
 ---
 
@@ -52,7 +52,7 @@ git checkout develop
 dotnet restore NOVA.Studio.sln
 dotnet build NOVA.Studio.sln -c Release -p:Platform=x64 --no-restore -m:1
 
-# Ejecutar batería automatizada MSTest (50 pruebas)
+# Ejecutar batería automatizada MSTest (51 pruebas)
 dotnet tests/NOVA.Studio.Tests/bin/x64/Release/net10.0-windows7.0/NOVA.Studio.Tests.dll
 
 # (Opcional) Ejecutar benchmarks de rendimiento

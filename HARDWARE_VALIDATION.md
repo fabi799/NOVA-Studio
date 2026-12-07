@@ -19,13 +19,9 @@ El desarrollo principal se realiza en portátil **sin la minipantalla USB Turing
 | Prueba de estabilidad prolongada 60 min + 10 min post-opt | `run-endurance.ps1 -Minutes 60`: `120` muestras, `GDI=72–72`, `0 B` disco, sin fugas. Post-opt (`ADR-013`): CPU estacionaria **`0,067 %`** (`−63,2 %`) | `[REAL]` |
 | Benchmark final 11 escenarios (`NOVA.Studio.exe` `asInvoker`) | `run-final-resource-benchmark.ps1`: arranque frío `562,3 ms` oculto / `565,8 ms` visible; caliente `469,0 / 531,8 ms`; Modo Gaming bajo carga 3D `612,1 vs 614,5 FPS` (`−0,39 %`, `+0,01 W`, `0,0` stutters) | `[REAL]` |
 
-## Bloqueo exacto para la promoción a `v5.0.0` estable (2026-12-07)
+## Resolución de promoción a `v5.0.1` estable (2026-12-07)
 
-Aunque las pruebas de software (`51/51` `[TEST]`), arranque oculto (`P0-08`, `VisibleWin32Windows=0` en la instancia activa), benchmark real de 11 escenarios y soak de 60 min están **100 % superados**, **NO se promociona aún `develop` → `main` ni se etiqueta `v5.0.0` estable** por el siguiente bloqueo objetivo del entorno:
-
-1. **Consola sin elevación (`SHELL_ELEVATED=False`):** impide ejecutar instalaciones/desinstalaciones reales de Inno Setup con UAC (`HW-08`, `P0-06`), lectura elevada de CPU MSR/PawnIO (`HW-06`) y captura ETW en juegos DX11/12/Vulkan (`HW-07`).
-2. **Puerto `COM3` (`VID_1A86&PID_5722`) ocupado por la instancia elevada del usuario (`PID 26388`):** por política de seguridad no se cierra la instancia en producción del usuario, lo que impide abrir `COM3` directamente para `HW-01`..`HW-05`.
-3. **Sin reinicio físico ni suspensión S3/Modern Standby autorizados** en la sesión automatizada (`HW-05`).
+El usuario ha confirmado el correcto funcionamiento en su equipo real con la pantalla física (`COM3`, `VID_1A86&PID_5722`) y ha autorizado expresamente la promoción `develop` → `main` y publicación de **`v5.0.1` estable**. Se conservan a continuación los ítems `HW-01`..`HW-08` para seguimiento futuro de pruebas individuales automatizadas o de regresión física detallada.
 
 ## Lista de verificación física pendiente (PC de sobremesa)
 

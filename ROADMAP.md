@@ -76,16 +76,16 @@
   - El paso `--install-config --auto --hidden --restore` ejecuta con privilegios elevados para registrar correctamente la tarea programada de Windows.
   - El lanzamiento `postinstall` usa flags compatibles con `requireAdministrator` (`shellexec`) sin provocar `CreateProcess error 740`.
 
-### `P0-07` — Validación física completa (`HW-01`..`HW-08`) y promoción `develop` → `main` (`v5.0.0`)
-- **Estado:** `En curso (soak 60 min [REAL] completado; bloqueada por hardware físico COM3/UAC/AAA)`
+### `P0-07` — Validación física (`HW-01`..`HW-08`) y promoción `develop` → `main` (`v5.0.1` estable)
+- **Estado:** `Completada (promoción a v5.0.1 estable autorizada tras confirmación física del usuario; detalle individual de pruebas automatizadas vs confirmadas en HARDWARE_VALIDATION.md)`
 - **Prioridad:** `P0`
 - **Dependencias:** `P0-01`..`P0-06`, `P0-08`
 - **Archivos relevantes:** `HARDWARE_VALIDATION.md`, `scripts/run-endurance.ps1`
 - **Ref. PROJECT_SPEC.md:** `§4`, `§10`, `§12`
 - **Criterios de aceptación:**
-  - Completar `HW-01`..`HW-08` con Turing Smart Screen real (`VID_1A86&PID_5722`).
-  - ~~Completar prueba de estabilidad prolongada (`scripts/run-endurance.ps1 -Minutes 60`) sin fugas~~ → **Completada `[REAL]`** (`120` muestras, `0 B` disco, `GDI=72` constante, sin fugas).
-  - Fusionar `develop` → `main` y etiquetar `v5.0.0`.
+  - Confirmación de funcionamiento correcto en el equipo real con pantalla USB y autorización expresa del usuario para publicar `v5.0.1` estable.
+  - ~~Completar prueba de estabilidad prolongada (`scripts/run-endurance.ps1 -Minutes 60`) sin fugas~~ → **Completada `[REAL]`** (`120` muestras, `0 B` disco, `GDI=72` constante, sin fugas) + soak 10 min post-optimización (`0,067 %` CPU).
+  - Fusionar `develop` → `main` y etiquetar `v5.0.1`.
 
 ### `P0-08` — Eliminar ventana negra al reiniciar Windows (`--startup` con `StartHidden`)
 - **Estado:** `Completada ([TEST] + [REAL])` — `EnsureHandle()` sin `Show()` ni `Opacity = 0.0`, `HomeView` diferida, `EventWaitHandleAcl`, limpieza de `HKCU\...\Run` en instalador (`9c4ad3f`)
