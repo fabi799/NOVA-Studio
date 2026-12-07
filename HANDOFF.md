@@ -25,26 +25,25 @@
 
 ---
 
-## Publicación `v5.0.1` (Estable — Latest Release) verificada (2026-12-07)
+## Publicación `v5.0.2` (Estable — Latest Release) verificada (2026-12-07)
 
-- **Etiqueta:** `v5.0.1` sobre `main` (`1e12475`, fusionada desde `develop` `92da553`); `v4.0.0-baseline` preservada en `b6b25c8`.
-- **Workflow GitHub Actions:** `NOVA Studio Release` (`47801805542`, `success`, `2m47s`).
+- **Etiqueta:** `v5.0.2` sobre `main` (`48ca7a9`, fusionada desde `develop` `695c0ce`); `v5.0.1` y `v4.0.0-baseline` preservadas.
+- **Workflow GitHub Actions:** `NOVA Studio Release` (`47857474833`, `success`, `3m9s`).
 - **Releases estables publicadas (`Latest`, `isPrerelease: false`, releases anteriores preservadas):**
-  - Privado: `https://github.com/fabi799/NOVA-Studio/releases/tag/v5.0.1`
-  - Público (espejo de binarios): `https://github.com/fabi799/NOVA-Studio-Releases/releases/tag/v5.0.1`
+  - Privado: `https://github.com/fabi799/NOVA-Studio/releases/tag/v5.0.2`
+  - Público (espejo de binarios): `https://github.com/fabi799/NOVA-Studio-Releases/releases/tag/v5.0.2`
 - **Huellas SHA-256 verificadas (`SHA256SUMS.txt`):**
-  - `NOVA-Studio-Setup.exe`: `D68726D7E5C5F2244262D81ED49664A4B6DC1312C3D6F59207B7F70FC07D70FF`
-  - `NOVA-Studio-v5.0.1-win-x64-portable.zip`: `34BB1F5B17F445A31F2D37083B470851A1BB3EEE7040EF7E1669F48D1C54DDB5`
+  - `NOVA-Studio-Setup.exe`: `61C65EFCEF067032B58B150B5A459C62AE5D85C68566097CE483B6BE2BA4AEFF`
+  - `NOVA-Studio-v5.0.2-win-x64-portable.zip`: `28021D98164E987CFDCA2B8F4B3FFF571B4730EF8816A006730AD0400684B95B`
 - **Verificación en vivo de `UpdateService` (`[REAL]`):**
-  - `4.0.0` (`Stable`) → detecta `v5.0.1` (`NOVA-Studio-Setup.exe`, `SHA256SUMS.txt` presente).
-  - `5.0.0-rc.5` (`Stable` y `Experimental`) → detecta `v5.0.1`.
-  - `5.0.1` (`Stable`) → al día (`null`, sin downgrades).
+  - `5.0.1` (`Stable` y `Experimental`) → detecta **`v5.0.2`** (`NOVA-Studio-Setup.exe`, `SHA256SUMS.txt` presente).
+  - `5.0.2` (`Stable`) → al día (`null`, sin downgrades).
 
 ---
 
 ## Próximo paso exacto
 
-1. Instalar o actualizar a **`v5.0.1`** desde el actualizador integrado o desde `NOVA-Studio-Releases`.
+1. Actualizar a **`v5.0.2`** directamente desde la aplicación (**Configuración → Buscar actualizaciones**).
 2. *(Opcional)* Configurar el secreto `RELEASES_REPO_TOKEN` en GitHub Actions para automatizar el espejo público en futuras etiquetas.
 3. Siguiente ciclo de desarrollo en `develop`: `P1-05` (`"Diseño alternativo"` y controles avanzados en `SettingsView`) y `P2-01`..`P2-03`.
 
