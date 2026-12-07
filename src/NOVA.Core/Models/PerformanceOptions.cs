@@ -60,7 +60,7 @@ public sealed class PerformanceOptions
 
 	public string GamingApps { get; set; } = "";
 
-	public string Priority { get; set; } = "BelowNormal";
+	public string Priority { get; set; } = "Normal";
 
 	public bool Eco { get; set; }
 
@@ -131,7 +131,7 @@ public sealed class PerformanceOptions
 				SendHz = 5;
 				AnimationFps = 30;
 				GamingFps = 10;
-				Priority = "BelowNormal";
+				Priority = "Normal";
 				Eco = false;
 				break;
 			case "Rendimiento visual":

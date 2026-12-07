@@ -12,7 +12,11 @@ public sealed class Device : IDisposable
 
 	private readonly CancellationTokenSource stop = new CancellationTokenSource();
 
-	private readonly SemaphoreSlim wake = new SemaphoreSlim(0, 1);
+	private readonly ManualResetEventSlim stopEvent = new ManualResetEventSlim(false);
+
+	private readonly AutoResetEvent wakeEvent = new AutoResetEvent(false);
+
+	private readonly WaitHandle[] waitHandles;
 
 	private readonly object gate = new object();
 
@@ -28,11 +32,13 @@ public sealed class Device : IDisposable
 
 	private int disposed;
 
+	private int hasPendingFrame;
+
 	private Frame? latest;
 
 	private Frame? previous;
 
-	private readonly Task worker;
+	private readonly Thread workerThread;
 
 	private int backoff = 1;
 
@@ -62,12 +68,21 @@ public sealed class Device : IDisposable
 
 	public bool Connected => serial?.IsOpen ?? false;
 
+	public bool HasPendingFrame => Volatile.Read(ref hasPendingFrame) != 0;
+
 	public Device(Preferences p, Func<string, IScreenPort>? createPort = null, Func<string?>? detect = null)
 	{
 		Settings = p;
 		this.createPort = createPort ?? ((Func<string, IScreenPort>)((string name) => new SerialScreenPort(name)));
 		this.detect = detect ?? new Func<string>(Protocol.Detect);
-		worker = Task.Run((Func<Task?>)Loop);
+		waitHandles = new WaitHandle[] { stopEvent.WaitHandle, wakeEvent };
+		workerThread = new Thread(Loop)
+		{
+			Name = "NOVA-USB-Device",
+			IsBackground = true,
+			Priority = ThreadPriority.AboveNormal
+		};
+		workerThread.Start();
 	}
 
 	public void Submit(byte[] pixels, int width, int height, bool pooled = false)
@@ -96,6 +111,7 @@ public sealed class Device : IDisposable
 				RuntimeState.Metrics.Dropped++;
 			}
 			latest = new Frame(pixels, width, height, pooled);
+			Volatile.Write(ref hasPendingFrame, 1);
 		}
 		Notify();
 	}
@@ -104,17 +120,30 @@ public sealed class Device : IDisposable
 	{
 		try
 		{
-			if (wake.CurrentCount == 0)
-			{
-				wake.Release();
-			}
+			wakeEvent.Set();
 		}
 		catch (ObjectDisposedException)
 		{
 		}
-		catch (SemaphoreFullException)
+	}
+
+	private bool WaitWakeOrStop(int timeoutMs)
+	{
+		if (stop.IsCancellationRequested)
 		{
+			return false;
 		}
+		int idx = WaitHandle.WaitAny(waitHandles, Math.Max(0, timeoutMs));
+		return idx != 0 && !stop.IsCancellationRequested;
+	}
+
+	private bool SleepOrStop(int delayMs)
+	{
+		if (delayMs <= 0)
+		{
+			return !stop.IsCancellationRequested;
+		}
+		return !stopEvent.Wait(delayMs);
 	}
 
 	private static void Release(Frame? f)
@@ -125,7 +154,7 @@ public sealed class Device : IDisposable
 		}
 	}
 
-	private async Task Loop()
+	private void Loop()
 	{
 		while (!stop.IsCancellationRequested)
 		{
@@ -158,18 +187,18 @@ public sealed class Device : IDisposable
 					previous = null;
 					backoff = 1;
 					Status = (Settings.Simulation ? "Simulación · sin envío USB" : "Suspendido");
-					await wake.WaitAsync(30000, stop.Token);
+					WaitWakeOrStop(30000);
 					continue;
 				}
 				if (serial != null)
 				{
 					goto IL_02a0;
 				}
-				string text = ((Settings.Port == "AUTO") ? detect() : Settings.Port);
+				string? text = ((Settings.Port == "AUTO") ? detect() : Settings.Port);
 				if (text == null)
 				{
 					Status = "Pantalla no detectada · reintento progresivo";
-					await wake.WaitAsync(backoff * 1000, stop.Token);
+					WaitWakeOrStop(backoff * 1000);
 					backoff = Math.Min(60, backoff * 2);
 					continue;
 				}
@@ -196,25 +225,26 @@ public sealed class Device : IDisposable
 				}
 				if (options.Paused || off)
 				{
-					await wake.WaitAsync(1000, stop.Token);
+					WaitWakeOrStop(1000);
 					continue;
 				}
 				int gap = 1000 / Math.Clamp(options.SendHz, 1, 30);
 				long tickCount = Environment.TickCount64;
 				if (tickCount < nextSend)
 				{
-					await Task.Delay((int)(nextSend - tickCount), stop.Token);
+					SleepOrStop((int)(nextSend - tickCount));
 					continue;
 				}
-				Frame frame;
+				Frame? frame;
 				lock (gate)
 				{
 					frame = latest;
 					latest = null;
+					Volatile.Write(ref hasPendingFrame, 0);
 				}
 				if (frame == null)
 				{
-					await wake.WaitAsync(1000, stop.Token);
+					WaitWakeOrStop(1000);
 					continue;
 				}
 				try
@@ -227,7 +257,7 @@ public sealed class Device : IDisposable
 						lastWidth = frame.W;
 						Release(previous);
 						previous = null;
-						await Task.Delay(15, stop.Token);
+						if (!SleepOrStop(15)) break;
 					}
 					byte[]? prevPixels = previous?.Pixels;
 					int w = frame.W;
@@ -293,11 +323,7 @@ public sealed class Device : IDisposable
 				{
 					Settings.Simulation = true;
 				}
-				try
-				{
-					await Task.Delay(backoff * 1000, stop.Token);
-				}
-				catch (OperationCanceledException)
+				if (!SleepOrStop(backoff * 1000))
 				{
 					break;
 				}
@@ -465,14 +491,17 @@ public sealed class Device : IDisposable
 	{
 		if (Interlocked.Exchange(ref disposed, 1) == 0)
 		{
+			Volatile.Write(ref hasPendingFrame, 0);
 			stop.Cancel();
+			stopEvent.Set();
 			Notify();
-			if (!worker.Wait(8000))
+			if (!workerThread.Join(8000))
 			{
 				Store.Log(new TimeoutException("USB no terminó en 8 segundos; el proceso liberará el puerto al salir."));
 				return;
 			}
-			wake.Dispose();
+			wakeEvent.Dispose();
+			stopEvent.Dispose();
 			stop.Dispose();
 		}
 	}

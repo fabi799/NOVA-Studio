@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     public SimulationController Simulation { get; } = new();
     public ShellViewModel Shell { get; } = new();
 
-    private readonly DispatcherTimer tickTimer = new();
+    private readonly DispatcherTimer tickTimer = new(DispatcherPriority.Render);
     private readonly Dictionary<NavSection, UIElement> views = new();
     private HomeView? homeView;
     private EditorView? editorView;
@@ -590,8 +590,15 @@ public partial class MainWindow : Window
 
                 if (changed && (invalidateFrame || lastFrameTick == 0 || nowTick - lastFrameTick >= minFrameMs))
                 {
-                    RenderFrame(force: false);
-                    lastFrameTick = nowTick;
+                    if (!visible && usbActive && !invalidateFrame && Runtime.Device.HasPendingFrame)
+                    {
+                        RuntimeState.Metrics.RenderSkipped++;
+                    }
+                    else
+                    {
+                        RenderFrame(force: false);
+                        lastFrameTick = nowTick;
+                    }
                 }
                 else if (!changed)
                 {

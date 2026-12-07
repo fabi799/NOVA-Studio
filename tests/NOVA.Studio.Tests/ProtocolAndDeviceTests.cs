@@ -146,4 +146,36 @@ public sealed class ProtocolAndDeviceTests
             TestHelpers.CleanupRoot(root);
         }
     }
+
+    [TestMethod]
+    public async Task DeviceRunsOnDedicatedThreadIndependentOfThreadPool()
+    {
+        string root = TestHelpers.CreateIsolatedRoot();
+        try
+        {
+            RuntimeState.Options.SendHz = 30;
+            string? capturedThreadName = null;
+            bool capturedIsThreadPool = true;
+            Preferences prefs = new() { Simulation = false, Port = "DEDICATED" };
+
+            using Device dev = new(prefs, _ =>
+            {
+                capturedThreadName = System.Threading.Thread.CurrentThread.Name;
+                capturedIsThreadPool = System.Threading.Thread.CurrentThread.IsThreadPoolThread;
+                return new FakePort();
+            }, () => "DEDICATED");
+
+            byte[] frame = new byte[320 * 480 * 4];
+            dev.Submit(frame, 320, 480);
+            await TestHelpers.WaitUntilAsync(() => dev.FramesSent >= 1, 5000);
+
+            Assert.AreEqual("NOVA-USB-Device", capturedThreadName);
+            Assert.IsFalse(capturedIsThreadPool, "USB Device loop must run on a dedicated thread, not the ThreadPool.");
+            Assert.IsFalse(dev.HasPendingFrame, "HasPendingFrame must clear once the dedicated USB thread consumes the frame.");
+        }
+        finally
+        {
+            TestHelpers.CleanupRoot(root);
+        }
+    }
 }
