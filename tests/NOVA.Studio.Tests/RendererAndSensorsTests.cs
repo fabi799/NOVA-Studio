@@ -267,4 +267,98 @@ public sealed class RendererAndSensorsTests
             TestHelpers.CleanupRoot(root);
         }
     }
+
+    [TestMethod]
+    public void SensorsRetainLastValidValueWithAgeBeforeExpiringToNd()
+    {
+        string root = TestHelpers.CreateIsolatedRoot();
+        try
+        {
+            long now = Environment.TickCount64;
+            Reading fresh = new("cpu.temp", "CPU Package", "CPU", "Temperature", "°C", 64.0)
+            {
+                SampledTick = now - 2000,
+                LastValidTick = now - 2000,
+                State = "Disponible"
+            };
+            Assert.IsFalse(Sensors.IsSoftStale(fresh, now, 1000));
+            Assert.IsFalse(Sensors.IsHardExpired(fresh, now, 1000));
+
+            // 10s old (between 6s fresh threshold and 30s hold limit): retained as cached with age
+            Reading softStale = fresh with { SampledTick = now - 10_000, LastValidTick = now - 10_000 };
+            Assert.IsTrue(Sensors.IsSoftStale(softStale, now, 1000));
+            Assert.IsFalse(Sensors.IsHardExpired(softStale, now, 1000));
+
+            // 45s old (past 30s hold limit): hard expired to N/D
+            Reading hardExpired = fresh with { SampledTick = now - 45_000, LastValidTick = now - 45_000 };
+            Assert.IsFalse(Sensors.IsSoftStale(hardExpired, now, 1000));
+            Assert.IsTrue(Sensors.IsHardExpired(hardExpired, now, 1000));
+
+            using Sensors sensors = new();
+            sensors.ApplySimulatedReadings([softStale]);
+            Reading? retained = sensors.Get("cpu.temp");
+            Assert.IsNotNull(retained);
+            Assert.AreEqual(64.0, retained.Value, "Soft-stale sensor must retain last valid value instead of N/D.");
+            Assert.IsTrue(retained.IsStaleValue, "Retained soft-stale sensor must be flagged IsStaleValue=true.");
+            Assert.IsTrue(retained.State.StartsWith("En caché (", StringComparison.Ordinal), $"Unexpected state: {retained.State}");
+
+            // Renderer must display cached value with age (not N/D) and differ from both fresh and N/D
+            TestHelpers.RunSta(() =>
+            {
+                Renderer renderer = new();
+                Layer sensorLayer = new()
+                {
+                    Id = "s1",
+                    Kind = "Sensor",
+                    Sensor = "cpu.temp",
+                    Unit = "°C",
+                    Format = "0",
+                    X = 10,
+                    Y = 10,
+                    Width = 220,
+                    Height = 40,
+                    Color = "#FFFFFF",
+                    FontSize = 22
+                };
+                Project proj = new() { Background = "#000000", Layers = [sensorLayer] };
+
+                byte[] stalePixels = Renderer.Pixels(renderer.Render(proj, sensors, reuse: false));
+
+                sensors.ApplySimulatedReadings([fresh]);
+                byte[] freshPixels = Renderer.Pixels(renderer.Render(proj, sensors, reuse: false));
+                Assert.IsFalse(stalePixels.SequenceEqual(freshPixels), "Stale cached reading should include compact age indicator differing from fresh render.");
+
+                sensors.ApplySimulatedReadings([hardExpired]);
+                Reading? expired = sensors.Get("cpu.temp");
+                Assert.IsNotNull(expired);
+                Assert.IsNull(expired.Value, "Hard-expired sensor past hold limit must expire to null (N/D).");
+                Assert.AreEqual("Obsoleto", expired.State);
+
+                byte[] ndPixels = Renderer.Pixels(renderer.Render(proj, sensors, reuse: false));
+                Assert.IsFalse(stalePixels.SequenceEqual(ndPixels), "Retained cached render must not show N/D.");
+            });
+        }
+        finally
+        {
+            TestHelpers.CleanupRoot(root);
+        }
+    }
+
+    [TestMethod]
+    public async Task SensorsRunsOnDedicatedNonThreadPoolThread()
+    {
+        string root = TestHelpers.CreateIsolatedRoot();
+        try
+        {
+            using Sensors sensors = new();
+            sensors.Start(board: false);
+            await TestHelpers.WaitUntilAsync(() => !string.IsNullOrEmpty(sensors.WorkerThreadName), 5000);
+            Assert.AreEqual("NOVA-Sensors", sensors.WorkerThreadName);
+            Assert.IsFalse(sensors.WorkerIsThreadPool, "Sensors polling must run on a dedicated thread, not the ThreadPool.");
+        }
+        finally
+        {
+            TestHelpers.CleanupRoot(root);
+        }
+    }
 }

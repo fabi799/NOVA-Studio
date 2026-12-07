@@ -2,6 +2,17 @@
 
 Todos los cambios relevantes de este proyecto se documentan aquí siguiendo formato cronológico inverso.
 
+## [5.0.2] — 2026-12-07 (Estable, rama `main`)
+
+Versión estable publicada tras validación física del usuario bajo compilaciones paralelas.
+
+### Resiliencia bajo carga extrema (compilaciones paralelas `.NET`, `ADR-014`)
+- **Independencia total de hilos respecto al `ThreadPool`:** `Device` migrado a hilo dedicado `NOVA-USB-Device` (`ThreadPriority.AboveNormal`) y `Sensors` a hilo dedicado `NOVA-Sensors` (`ThreadPriority.BelowNormal`) usando `AutoResetEvent` + `ManualResetEventSlim`, evitando inanición por saturación del `ThreadPool`.
+- **Aislamiento de I/O de disco:** `Sensors.DiskRead()` (`DriveInfo.GetDrives()`) desacoplado de forma no bloqueante con guarda atómica para que la saturación NTFS durante compilaciones no detenga el sondeo de CPU/GPU/RAM.
+- **Anti-starvation y backpressure sin perjudicar juegos:** `Equilibrado` cambia prioridad base a `Normal` (conservando bajada automática a `BelowNormal` en `Modo Gaming` y `Ultraeficiente`), `MainWindow.tickTimer` sube a `DispatcherPriority.Render` y se añade `Device.HasPendingFrame` para omitir renders redundantes mientras el puerto serie sigue enviando (`66 → 0` fotogramas perdidos).
+- **Retención temporal de últimos valores válidos de sensores con antigüedad:** ventana en dos niveles en `Reading`/`Sensors`/`Renderer` (`En caché (Xs)` + sufijo compacto `(Xs)` en capas `Sensor` y opacidad `0,78` en `Bar`/`Gauge`/`Chart` hasta `max(30 s, 10×intervalo)`, expirando a `N/D` solo ante pérdida prolongada; `306,7 → 0` lecturas `N/D` bajo compilaciones paralelas).
+- **Pruebas y benchmark:** suite MSTest ampliada a **`54/54` aprobadas** (`0 errores, 0 advertencias`); benchmark real reproducible en `scripts/run-load-resilience-bench.ps1` (+39,6 % FPS USB, −76,1 % latencia USB p95, −100 % drops, −100 % `N/D`, −4,8 % RAM).
+
 ## [5.0.1] — 2026-12-07 (Estable, rama `main`)
 
 Promoción estable de NOVA Studio 5.0 autorizada tras confirmación física del usuario sobre la candidata `v5.0.0-rc.5` y validación real completa de los 11 escenarios (`i5-14600K` + `RTX 5070`, `51/51` pruebas MSTest, soak de 60 min + 10 min post-optimización sin fugas).

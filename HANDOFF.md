@@ -1,10 +1,10 @@
 # HANDOFF.md — Traspaso entre sesiones, equipos y agentes
 
-- **Última actualización:** 2026-12-07 (promoción y publicación estable **`v5.0.1`** autorizada por el usuario)
+- **Última actualización:** 2026-12-07 (promoción y publicación estable **`v5.0.2`** tras confirmación física del usuario)
 - **Entorno de esta sesión:** Windows 11 (`10.0.26300.0` x64), Intel Core i5-14600K (20 hilos), NVIDIA GeForce RTX 5070 (12 227 MiB VRAM, driver `621.47`), 31,70 GiB RAM, `.NET SDK 10.0.404` (`Microsoft.NETCore.App 10.0.15`).
 - **Repositorio privado (fuente):** `https://github.com/fabi799/NOVA-Studio`
 - **Repositorio público (binarios/actualizaciones sin token):** `https://github.com/fabi799/NOVA-Studio-Releases`
-- **Ramas sincronizadas:** `main` y `develop` en **`v5.0.1` estable** (etiqueta histórica `v4.0.0-baseline` preservada en `b6b25c8`).
+- **Ramas sincronizadas:** `main` y `develop` en **`v5.0.2` estable** (`ADR-014`, `54/54` tests MSTest).
 
 ---
 

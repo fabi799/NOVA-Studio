@@ -3,7 +3,7 @@
 ; Upgrades preserve user profiles and configuration in %LocalAppData%\NOVA Studio.
 #define MyAppName "NOVA Studio"
 #ifndef MyAppVersion
-  #define MyAppVersion "5.0.1"
+  #define MyAppVersion "5.0.2"
 #endif
 #define MyAppPublisher "NOVA Studio"
 #define MyAppExeName "NOVA.Studio.exe"

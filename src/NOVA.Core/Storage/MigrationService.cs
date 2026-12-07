@@ -46,7 +46,7 @@ public static class MigrationService
             Store.Atomic(perfPath, Store.Serialize(opts));
         }
 
-        SchemaMetadata meta = new(CurrentSchemaVersion, DateTimeOffset.UtcNow, "5.0.1");
+        SchemaMetadata meta = new(CurrentSchemaVersion, DateTimeOffset.UtcNow, "5.0.2");
         Store.Atomic(schemaFile, Store.Serialize(meta));
         return new MigrationResult(true, currentVersion, CurrentSchemaVersion, backupDir);
     }

@@ -220,3 +220,24 @@ Tras detectar en el soak de 60 min que `MainWindow.ConfigureDemand()` mantenía 
 
 - **CPU media en régimen estacionario:** **`0,067 %`** (máx. `0,109 %`) frente a `0,182 %` en el soak previo (**−63,2 % CPU**).
 - **Recursos Win32 / Disco:** `GDI = 72–72` (0 deriva), handles `764–797`, hilos `18–31`, **`0 B` leídos / `0 B` escritos**, sin fugas.
+
+---
+
+## Resiliencia bajo carga extrema (compilaciones paralelas `.NET` + saturación CPU/RAM/disco/ThreadPool, `2026-12-07`)
+
+Reproducido y validado con `scripts/run-load-resilience-bench.ps1` (3 repeticiones × 18 s bajo **2 compilaciones paralelas reales `dotnet build NOVA.Studio.sln --no-incremental`** + saturación del ThreadPool + `VirtualScreenPort` con latencia serie simulada de `25 ms`, perfil `Equilibrado`, `[REAL]` + `[SIM]`):
+
+| Métrica (media de 3 reps bajo compilación paralela .NET) | Antes (`v5.0.1`) | Después (`perf/v5.0.2-load-resilience`) | Variación |
+| --- | ---: | ---: | ---: |
+| **Prioridad del proceso (`Equilibrado`)** | `BelowNormal` | **`Normal`** *(baja a `BelowNormal` en Gaming/Ultra)* | Anti-starvation |
+| **FPS efectivos transmitidos por USB** | 1,11 FPS | **1,55 FPS** | **+39,6 %** |
+| **Latencia envío USB (media / p95)** | 455,91 / 2.782,05 ms | **307,28 / 664,43 ms** | **−32,6 % / −76,1 %** |
+| **Latencia tick UI (media / p95 / máx · peor pico)** | 115,64 / 126,00 / 300,80 ms *(353,66)* | **112,21 / 124,87 / 248,37 ms** *(264,13)* | **−17,4 % máx (−25,3 % pico)** |
+| **Latencia render (p95 / máx)** | 5,89 / 194,12 ms | **5,19 / 132,44 ms** | **−11,9 % / −31,8 %** |
+| **Fotogramas perdidos (`Dropped`)** | 66,0 | **0,0** *(87,0 omisiones limpias por backpressure)* | **−100,0 %** |
+| **Lecturas `N/D` en sensores** | 306,7 | **0,0** | **−100,0 %** |
+| **Lecturas retenidas en caché con antigüedad (`En caché (Xs)`)** | 0,0 | **316,7** *(6 fallbacks por proveedor)* | 100 % retención temporal |
+| **Consumo NOVA bajo carga (CPU / Priv / WS / Hilos / GC)** | 0,541 % · 82,97 / 123,79 MiB · 30 hilos · `1/1/1` | **0,549 % · 79,01 / 121,00 MiB · 30 hilos · `1/1/1`** | **−4,8 % RAM**, `0` hilos extra |
+| **Reposo oculto (`--profile-probe` post-fix)** | `0,056 %` CPU · `0 B` disco · `0 GC` | **`0,092 %` CPU · `0 B` disco · `0/0/0 GC`** (`bgSensors 0,030 %`) | Sin regresión |
+
+> **Validación física pendiente (`[HW PENDIENTE]`):** comprobar la fluidez en la pantalla USB física (`COM3`) durante compilaciones reales antes de promocionar a una nueva versión estable (`v5.0.2`).
