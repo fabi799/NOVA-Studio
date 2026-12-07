@@ -1,10 +1,11 @@
 # HANDOFF.md — Traspaso entre sesiones, equipos y agentes
 
-- **Última actualización:** 2026-12-07 (promoción y publicación estable **`v5.0.1`** autorizada por el usuario)
+- **Última actualización:** 2026-12-07 (corrección de resiliencia bajo carga de compilaciones `.NET` en `develop`, `ADR-014`; pendiente validación física antes de nueva estable)
 - **Entorno de esta sesión:** Windows 11 (`10.0.26300.0` x64), Intel Core i5-14600K (20 hilos), NVIDIA GeForce RTX 5070 (12 227 MiB VRAM, driver `621.47`), 31,70 GiB RAM, `.NET SDK 10.0.404` (`Microsoft.NETCore.App 10.0.15`).
 - **Repositorio privado (fuente):** `https://github.com/fabi799/NOVA-Studio`
 - **Repositorio público (binarios/actualizaciones sin token):** `https://github.com/fabi799/NOVA-Studio-Releases`
-- **Ramas sincronizadas:** `main` y `develop` en **`v5.0.1` estable** (etiqueta histórica `v4.0.0-baseline` preservada en `b6b25c8`).
+- **Rama `develop`:** incluye `perf/v5.0.2-load-resilience` (`ADR-014`: hilos dedicados USB/Sensores, `DiskRead()` no bloqueante, retención temporal de sensores con antigüedad `En caché (Xs)`, `DispatcherPriority.Render`, `HasPendingFrame` backpressure, `54/54` tests MSTest, benchmark real Antes/Después bajo compilaciones paralelas `.NET`).
+- **Rama `main`:** preservada intacta en **`v5.0.1` estable** (`747c217`) — **NO promocionar ni publicar `v5.0.2`** hasta que el usuario valide la fluidez en la pantalla USB física bajo compilación.
 
 ---
 

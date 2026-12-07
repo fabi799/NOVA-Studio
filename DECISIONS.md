@@ -175,3 +175,19 @@ Este documento registra las decisiones arquitectónicas y técnicas relevantes d
 - **Decisión adoptada:** Opción 2 (`MainWindow.ConfigureDemand` con guarda `lastDemandSimSensors` + prueba de regresión `SimulatedSensorsKeepHardwareSensorDemandDormant`).
 - **Justificación:** Medido en soak real post-optimización (`scripts/run-final-resource-benchmark.ps1`): reduce la CPU en segundo plano con simulación de `0,182 %` a **`0,067 %`** (**−63,2 %**), reduce la CPU de Modo Gaming bajo carga 3D de `0,346 %` a **`0,209 %`** (**−39,6 %**) y elimina la competencia entre hardware real y simulador.
 - **Consecuencias y limitaciones:** Ninguna regresión; al desactivar sensores simulados o abrir `SensorsView` en modo real, la demanda hardware se reactiva inmediatamente.
+
+---
+
+## ADR-014 — Hilos dedicados independientes (`NOVA-USB-Device` / `NOVA-Sensors`), anti-starvation y retención temporal de sensores con antigüedad
+
+- **Fecha:** 2026-12-07
+- **Problema:** Bajo compilaciones paralelas `.NET` (CPU/RAM/disco saturados a prioridad `Normal`), la pantalla física sufría lag y algunos sensores mostraban `N/D`. Las causas raíz verificadas fueron: (1) `Equilibrado` ejecutaba el proceso entero en `BelowNormal` y `tickTimer` en `DispatcherPriority.Background`, quedando sin CPU frente a `MSBuild`/`csc`; (2) `Device` y `Sensors` corrían en el `ThreadPool` compartido (`Task.Run`) y `DiskRead()` (`DriveInfo.GetDrives()`) bloqueaba el sondeo de CPU/GPU; (3) `Sensors` borraba cualquier lectura a `null` (`"N/D"`) a los 5 s o ante un fallo transitorio único; (4) `MainWindow` seguía renderizando fotogramas descartados (`Dropped`) mientras el envío USB estaba ocupado.
+- **Alternativas consideradas:**
+  1. Subir la prioridad del proceso a `High` (rechazada: perjudicaría videojuegos y otras apps).
+  2. Independizar completamente los hilos de USB y sensores del `ThreadPool`, ajustar prioridades por hilo/perfil, aislar `DiskRead()`, introducir backpressure `HasPendingFrame` y añadir una ventana temporal de retención de último valor válido con antigüedad (`En caché (Xs)`).
+- **Decisión adoptada:** Opción 2:
+  - `Device` corre en hilo dedicado `NOVA-USB-Device` (`ThreadPriority.AboveNormal`) con `AutoResetEvent`/`ManualResetEventSlim` y expone `HasPendingFrame`.
+  - `Sensors` corre en hilo dedicado `NOVA-Sensors` (`ThreadPriority.BelowNormal`), aísla `DiskRead()` en hilo no bloqueante con guarda atómica y aplica obsolescencia en dos niveles: fresco (`<= max(6 s, 3×intervalo)`), retenido en caché con antigüedad (`En caché (Xs)` + sufijo `(Xs)` en capas `Sensor` y opacidad `0,78` en `Bar`/`Gauge`/`Chart` hasta `max(30 s, 10×intervalo)`), y expiración dura a `N/D` (`Obsoleto`) solo tras superar el límite de retención.
+  - `PerformanceOptions` usa `Normal` en `Equilibrado` (manteniendo bajada automática a `BelowNormal` en `Modo Gaming` y `Ultraeficiente`), y `MainWindow` usa `DispatcherPriority.Render` + omisión por `HasPendingFrame` en segundo plano USB.
+- **Justificación:** En benchmark real bajo 2 compilaciones paralelas `dotnet build --no-incremental`: **+39,6 % FPS USB efectivos**, **−76,1 % latencia USB p95**, **−100 % fotogramas perdidos** (`66 → 0`), **−100 % lecturas `N/D`** (`306,7 → 0`), **−4,8 % RAM privada** y `0` hilos extra.
+- **Consecuencias y limitaciones:** Pendiente de validación en pantalla física real (`COM3`) bajo compilación antes de publicar versión estable (`v5.0.2`).
