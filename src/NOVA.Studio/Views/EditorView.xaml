@@ -1,0 +1,162 @@
+<UserControl x:Class="Nova.Views.EditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:nova="clr-namespace:Nova;assembly=NOVA.Rendering"
+             Background="{DynamicResource BgCanvas}"
+             Focusable="True"
+             PreviewKeyDown="OnEditorPreviewKeyDown">
+    <DockPanel LastChildFill="True">
+        <!-- Top Compact Studio Toolbar -->
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource BgSurface}"
+                BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="0,0,0,1"
+                Padding="8,4">
+            <WrapPanel VerticalAlignment="Center">
+                <Button Style="{StaticResource NovaToolButton}" Content="Deshacer" Click="OnUndoClick" ToolTip="Ctrl+Z" />
+                <Button Style="{StaticResource NovaToolButton}" Content="Rehacer" Click="OnRedoClick" ToolTip="Ctrl+Y" Margin="0,0,8,0" />
+
+                <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderSubtle}" Margin="0,0,8,0" />
+
+                <Button Style="{StaticResource NovaToolButton}" Content="+ Texto" Click="OnAddLayerClick" Tag="Text" />
+                <Button Style="{StaticResource NovaToolButton}" Content="+ Sensor" Click="OnAddLayerClick" Tag="Sensor" />
+                <Button Style="{StaticResource NovaToolButton}" Content="+ Barra" Click="OnAddLayerClick" Tag="Bar" />
+                <Button Style="{StaticResource NovaToolButton}" Content="+ Circular" Click="OnAddLayerClick" Tag="Gauge" />
+                <Button Style="{StaticResource NovaToolButton}" Content="+ Gráfico" Click="OnAddLayerClick" Tag="Chart" />
+                <Button Style="{StaticResource NovaToolButton}" Content="+ Rect" Click="OnAddLayerClick" Tag="Rectangle" />
+                <Button Style="{StaticResource NovaToolButton}" Content="+ Imagen" Click="OnAddLayerClick" Tag="Image" />
+                <Button Style="{StaticResource NovaToolButton}" Content="+ Icono" Click="OnAddLayerClick" Tag="Icon" />
+                <Button Style="{StaticResource NovaToolButton}" Content="+ Reloj" Click="OnAddLayerClick" Tag="Clock" Margin="0,0,8,0" />
+
+                <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderSubtle}" Margin="0,0,8,0" />
+
+                <Button Style="{StaticResource NovaToolButton}" Content="Izq" Click="OnAlignClick" Tag="Left" ToolTip="Alinear izquierda" />
+                <Button Style="{StaticResource NovaToolButton}" Content="Cen" Click="OnAlignClick" Tag="Center" ToolTip="Centrar horizontalmente" />
+                <Button Style="{StaticResource NovaToolButton}" Content="Der" Click="OnAlignClick" Tag="Right" ToolTip="Alinear derecha" />
+                <Button Style="{StaticResource NovaToolButton}" Content="Arr" Click="OnAlignClick" Tag="Top" ToolTip="Alinear arriba" />
+                <Button Style="{StaticResource NovaToolButton}" Content="Med" Click="OnAlignClick" Tag="Middle" ToolTip="Centrar verticalmente" />
+                <Button Style="{StaticResource NovaToolButton}" Content="Abj" Click="OnAlignClick" Tag="Bottom" ToolTip="Alinear abajo" Margin="0,0,8,0" />
+
+                <Rectangle Width="1" Height="18" Fill="{DynamicResource BorderSubtle}" Margin="0,0,8,0" />
+
+                <Button Style="{StaticResource NovaToolButton}" Content="Agrupar" Click="OnGroupClick" ToolTip="Ctrl+G" />
+                <Button Style="{StaticResource NovaToolButton}" Content="Desagrupar" Click="OnUngroupClick" ToolTip="Ctrl+Shift+G" />
+                <Button Style="{StaticResource NovaToolButton}" Content="Duplicar" Click="OnDuplicateClick" ToolTip="Ctrl+D" Margin="0,0,8,0" />
+
+                <CheckBox x:Name="GridCheck" Style="{StaticResource NovaCheckBox}" Content="Rejilla" IsChecked="True" Click="OnCanvasOptionClick" Margin="0,0,8,0" />
+                <CheckBox x:Name="SnapCheck" Style="{StaticResource NovaCheckBox}" Content="Ajuste" IsChecked="True" Click="OnCanvasOptionClick" Margin="0,0,8,0" />
+
+                <Button Style="{StaticResource NovaToolButton}" Content="−" Click="OnZoomOutClick" Padding="6,2" />
+                <TextBlock x:Name="ZoomText" Text="100%" FontFamily="{StaticResource MonoFont}" FontSize="11" VerticalAlignment="Center" Margin="4,0" Foreground="{DynamicResource TextSecondary}" />
+                <Button Style="{StaticResource NovaToolButton}" Content="+" Click="OnZoomInClick" Padding="6,2" Margin="0,0,6,0" />
+                <Button Style="{StaticResource NovaButton}" Content="Exportar .nova" Click="OnExportNovaClick" Padding="8,3" />
+            </WrapPanel>
+        </Border>
+
+        <!-- 3-Pane Studio Grid: Layers | Canvas Viewport | Inspector -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="230" MinWidth="170" MaxWidth="360" />
+                <ColumnDefinition Width="1" />
+                <ColumnDefinition Width="*" MinWidth="360" />
+                <ColumnDefinition Width="1" />
+                <ColumnDefinition Width="272" MinWidth="220" MaxWidth="380" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Pane: Layers Panel -->
+            <Border Grid.Column="0" Background="{DynamicResource BgSurface}" Padding="8">
+                <DockPanel LastChildFill="True">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock DockPanel.Dock="Right" x:Name="LayerCountText" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Foreground="{DynamicResource TextMuted}" Text="0" />
+                        <TextBlock Text="CAPAS (ARRIBA = FRENTE)" Style="{StaticResource NovaPanelHeader}" Margin="0" />
+                    </DockPanel>
+
+                    <UniformGrid DockPanel.Dock="Bottom" Columns="4" Margin="0,6,0,0">
+                        <Button Style="{StaticResource NovaToolButton}" Content="↑" Click="OnMoveUpClick" ToolTip="Subir capa" />
+                        <Button Style="{StaticResource NovaToolButton}" Content="↓" Click="OnMoveDownClick" ToolTip="Bajar capa" />
+                        <Button Style="{StaticResource NovaToolButton}" Content="Ojo" Click="OnToggleVisibleClick" ToolTip="Ocultar / mostrar" />
+                        <Button Style="{StaticResource NovaToolButton}" Content="Bloq" Click="OnToggleLockClick" ToolTip="Bloquear / desbloquear" />
+                    </UniformGrid>
+
+                    <ListBox x:Name="LayersList"
+                             Background="{DynamicResource BgInput}"
+                             BorderBrush="{DynamicResource BorderSubtle}"
+                             BorderThickness="1"
+                             SelectionMode="Extended"
+                             SelectionChanged="OnLayerListSelectionChanged">
+                        <ListBox.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Duplicar (Ctrl+D)" Click="OnDuplicateClick" />
+                                <MenuItem Header="Copiar (Ctrl+C)" Click="OnCopyClick" />
+                                <MenuItem Header="Pegar (Ctrl+V)" Click="OnPasteClick" />
+                                <Separator />
+                                <MenuItem Header="Agrupar (Ctrl+G)" Click="OnGroupClick" />
+                                <MenuItem Header="Desagrupar (Ctrl+Shift+G)" Click="OnUngroupClick" />
+                                <Separator />
+                                <MenuItem Header="Mostrar / ocultar" Click="OnToggleVisibleClick" />
+                                <MenuItem Header="Bloquear / desbloquear" Click="OnToggleLockClick" />
+                                <Separator />
+                                <MenuItem Header="Eliminar (Supr)" Click="OnDeleteClick" />
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="2,2">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Flags}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextMuted}" Margin="6,0,0,0" />
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding KindTag}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource AccentPrimary}" Width="44" />
+                                    <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Style="{StaticResource NovaSplitter}" />
+
+            <!-- Center Pane: Scrollable Zoomable Canvas -->
+            <DockPanel Grid.Column="2" Background="{DynamicResource BgCanvas}">
+                <Border DockPanel.Dock="Bottom"
+                        Background="{DynamicResource BgSurface}"
+                        BorderBrush="{DynamicResource BorderSubtle}"
+                        BorderThickness="0,1,0,0"
+                        Padding="10,4">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Right"
+                                x:Name="OutOfBoundsBadge"
+                                Visibility="Collapsed"
+                                Background="{DynamicResource StatusWarningBg}"
+                                CornerRadius="3"
+                                Padding="6,1">
+                            <TextBlock x:Name="OutOfBoundsText" FontSize="11" Foreground="{DynamicResource StatusWarning}" />
+                        </Border>
+                        <TextBlock x:Name="CanvasHintText"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TextMuted}"
+                                   Text="Arrastra capas para mover · Shift+clic selección múltiple · Flechas 1 px (Shift 10 px)" />
+                    </DockPanel>
+                </Border>
+
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <Border Margin="32"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            BorderBrush="{DynamicResource BorderStrong}"
+                            BorderThickness="1"
+                            Background="#05070B">
+                        <nova:EditorSurface x:Name="CanvasSurface" Width="320" Height="480" />
+                    </Border>
+                </ScrollViewer>
+            </DockPanel>
+
+            <GridSplitter Grid.Column="3" Style="{StaticResource NovaSplitter}" />
+
+            <!-- Right Pane: Contextual Inspector -->
+            <Border Grid.Column="4" Background="{DynamicResource BgSurface}" Padding="10">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="InspectorPanel" />
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </DockPanel>
+</UserControl>

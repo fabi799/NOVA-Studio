@@ -1,0 +1,63 @@
+name: NOVA Studio CI
+
+on:
+  push:
+    branches: [ main, develop, 'feature/*', 'fix/*', 'refactor/*', 'perf/*' ]
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-package:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore NOVA.Studio.sln
+
+      - name: Build Release x64
+        run: dotnet build NOVA.Studio.sln -c Release -p:Platform=x64 --no-restore -m:1
+
+      - name: Run automated tests (Unit, Security, Simulation, Migration)
+        run: dotnet tests/NOVA.Studio.Tests/bin/x64/Release/net10.0-windows7.0/NOVA.Studio.Tests.dll
+
+      - name: Publish self-contained win-x64
+        run: |
+          dotnet publish src/NOVA.Studio/NOVA.Studio.csproj -c Release -r win-x64 --self-contained true -m:1 -o publish/win-x64
+          Remove-Item -Force -ErrorAction SilentlyContinue publish/win-x64/libMonoPosixHelper*
+          Remove-Item -Force -ErrorAction SilentlyContinue publish/win-x64/createdump.exe
+          Remove-Item -Force -ErrorAction SilentlyContinue publish/win-x64/mscordaccore*
+          Remove-Item -Force -ErrorAction SilentlyContinue publish/win-x64/mscordbi.dll
+          Remove-Item -Force -ErrorAction SilentlyContinue publish/win-x64/*.pdb
+
+      - name: Create portable ZIP artifact (dev build)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          Compress-Archive -Path publish/win-x64/* -DestinationPath artifacts/NOVA.Studio-dev-win-x64-portable.zip -Force
+
+      - name: Build Inno Setup installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc installer\NOVA.Studio.iss
+          Copy-Item installer\output\*.exe artifacts\
+
+      - name: Upload CI artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-studio-dev-win-x64
+          path: artifacts/*
+          retention-days: 14

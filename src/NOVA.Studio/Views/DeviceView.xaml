@@ -1,0 +1,128 @@
+<UserControl x:Class="Nova.Views.DeviceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource BgCanvas}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+        <Grid MaxWidth="1240">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="360" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" MinWidth="420" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: Physical Hardware & Protocol Config -->
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="Dispositivo USB" Style="{StaticResource NovaSectionTitle}" Margin="0,0,0,12" />
+
+                <Border Style="{StaticResource NovaCard}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="CONEXIÓN HARDWARE (TURING SMART SCREEN)" Style="{StaticResource NovaPanelHeader}" />
+                        <TextBlock x:Name="HardwareStatusText" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Text="Simulación · sin envío USB" Margin="0,0,0,10" />
+
+                        <TextBlock Text="Puerto serie (COM)" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4" />
+                        <DockPanel Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource NovaButton}" Content="Reconectar" Click="OnReconnectClick" Margin="6,0,0,0" />
+                            <ComboBox x:Name="PortCombo" Style="{StaticResource NovaComboBox}" SelectionChanged="OnPortChanged" />
+                        </DockPanel>
+
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock DockPanel.Dock="Right" x:Name="BrightnessValue" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" Text="55 %" />
+                            <TextBlock Text="Brillo de pantalla" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" />
+                        </DockPanel>
+                        <Slider x:Name="BrightnessSlider" Minimum="0" Maximum="100" Value="55" ValueChanged="OnBrightnessChanged" Margin="0,0,0,10" />
+
+                        <TextBlock Text="Orientación" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4" />
+                        <ComboBox x:Name="OrientationCombo" Style="{StaticResource NovaComboBox}" SelectionChanged="OnOrientationChanged" Margin="0,0,0,10" />
+
+                        <CheckBox x:Name="ReconnectCheck" Style="{StaticResource NovaCheckBox}" Content="Reconexión automática ante desconexión USB" Click="OnHardwareOptionChanged" Margin="0,0,0,6" />
+                        <CheckBox x:Name="SimulationModeCheck" Style="{StaticResource NovaCheckBox}" Content="Modo simulación (sin escritura USB física)" Click="OnHardwareOptionChanged" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource NovaCard}">
+                    <StackPanel>
+                        <TextBlock Text="PROTOCOLO Y VALIDACIÓN FÍSICA" Style="{StaticResource NovaPanelHeader}" />
+                        <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"
+                                   Text="Protocolo serie CH340 (VID_1A86&amp;PID_5722 · 115200 bps). Comandos: 108/109 encendido, 110 brillo, 121 orientación, 197 región RGB565 little-endian." />
+                        <Border Margin="0,8,0,0" Padding="8,6" CornerRadius="4" Background="{DynamicResource StatusWarningBg}">
+                            <TextBlock FontSize="11" Foreground="{DynamicResource StatusWarning}" TextWrapping="Wrap"
+                                       Text="Validación física con pantalla real pendiente en PC de sobremesa (ver HARDWARE_VALIDATION.md)." />
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Right: Complete Simulation Studio -->
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="Consola de simulación fiel" Style="{StaticResource NovaSectionTitle}" Margin="0,0,0,12" />
+
+                <Border Style="{StaticResource NovaCard}" Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="200" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Virtual Display Preview (Reconstructed from USB packets) -->
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="PANTALLA VIRTUAL" Style="{StaticResource NovaPanelHeader}" />
+                            <Border Background="#05070B" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8">
+                                <Image x:Name="VirtualScreenImage" Width="160" Height="240" Stretch="Uniform" />
+                            </Border>
+                            <TextBlock x:Name="ParityStatusText"
+                                       Margin="0,6,0,0"
+                                       FontFamily="{StaticResource MonoFont}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource StatusSuccess}"
+                                       Text="Paridad RGB565: 0 px diff"
+                                       HorizontalAlignment="Center" />
+                        </StackPanel>
+
+                        <!-- Controls -->
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="CONTROLES DE SIMULACIÓN" Style="{StaticResource NovaPanelHeader}" />
+                            <CheckBox x:Name="SimSensorsCheck" Style="{StaticResource NovaCheckBox}" Content="Usar sensores simulados (reproducción de secuencias)" Click="OnSimSensorsChanged" Margin="0,0,0,8" />
+
+                            <TextBlock Text="Escenario de sensores" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4" />
+                            <ComboBox x:Name="ScenarioCombo" Style="{StaticResource NovaComboBox}" SelectionChanged="OnScenarioChanged" Margin="0,0,0,12" />
+
+                            <TextBlock Text="PRUEBAS DE TOLERANCIA A FALLOS" Style="{StaticResource NovaPanelHeader}" />
+                            <WrapPanel Margin="0,0,0,10">
+                                <Button x:Name="BtnToggleVirtualUsb" Style="{StaticResource NovaButton}" Content="Desconectar USB virtual" Click="OnToggleVirtualUsbClick" Margin="0,0,6,6" />
+                                <Button Style="{StaticResource NovaButton}" Content="Inyectar error USB" Click="OnInjectFaultClick" Margin="0,0,6,6" />
+                                <Button x:Name="BtnToggleSuspend" Style="{StaticResource NovaButton}" Content="Simular suspensión" Click="OnToggleSuspendClick" Margin="0,0,6,6" />
+                                <Button Style="{StaticResource NovaPrimaryButton}" Content="Verificar fotograma" Click="OnVerifyFrameClick" Margin="0,0,0,6" />
+                            </WrapPanel>
+
+                            <TextBlock x:Name="SimSummaryText"
+                                       FontFamily="{StaticResource MonoFont}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource TextSecondary}"
+                                       TextWrapping="Wrap"
+                                       Text="Paquetes recibidos: 0 · Regiones bitmap: 0 · Total: 0 B" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- USB Packet Log -->
+                <Border Style="{StaticResource NovaCard}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource NovaToolButton}" Content="Limpiar log" Click="OnClearLogClick" />
+                            <TextBlock Text="REGISTRO DE PAQUETES USB ENVIADOS AL DISPOSITIVO VIRTUAL" Style="{StaticResource NovaPanelHeader}" VerticalAlignment="Center" Margin="0" />
+                        </DockPanel>
+                        <ListBox x:Name="PacketLogList"
+                                 Height="180"
+                                 Background="{DynamicResource BgInput}"
+                                 BorderBrush="{DynamicResource BorderSubtle}"
+                                 BorderThickness="1"
+                                 FontFamily="{StaticResource MonoFont}"
+                                 FontSize="11"
+                                 Foreground="{DynamicResource TextSecondary}" />
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

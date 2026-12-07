@@ -1,0 +1,117 @@
+<UserControl x:Class="Nova.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource BgCanvas}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+        <StackPanel MaxWidth="980">
+            <TextBlock Text="Configuración" Style="{StaticResource NovaSectionTitle}" Margin="0,0,0,12" />
+
+            <!-- Performance Profiles -->
+            <Border Style="{StaticResource NovaCard}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="PERFIL DE RENDIMIENTO Y JUEGOS" Style="{StaticResource NovaPanelHeader}" />
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="210" />
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="140" />
+                            <ColumnDefinition Width="170" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Perfil activo" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" />
+                        <ComboBox Grid.Column="1" x:Name="ProfileCombo" Style="{StaticResource NovaComboBox}" SelectionChanged="OnOptionChanged" />
+                        <TextBlock Grid.Column="3" Text="Prioridad proceso" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" />
+                        <ComboBox Grid.Column="4" x:Name="PriorityCombo" Style="{StaticResource NovaComboBox}" SelectionChanged="OnOptionChanged" />
+                    </Grid>
+
+                    <UniformGrid Columns="5" Margin="0,0,0,10">
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="Render máx (Hz)" FontSize="11" Foreground="{DynamicResource TextMuted}" />
+                            <TextBox x:Name="RenderHzBox" Style="{StaticResource NovaTextBox}" LostFocus="OnOptionChanged" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="Envío USB (Hz)" FontSize="11" Foreground="{DynamicResource TextMuted}" />
+                            <TextBox x:Name="SendHzBox" Style="{StaticResource NovaTextBox}" LostFocus="OnOptionChanged" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="FPS en Gaming" FontSize="11" Foreground="{DynamicResource TextMuted}" />
+                            <TextBox x:Name="GamingFpsBox" Style="{StaticResource NovaTextBox}" LostFocus="OnOptionChanged" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="Suavizado (ms)" FontSize="11" Foreground="{DynamicResource TextMuted}" />
+                            <TextBox x:Name="SmoothMsBox" Style="{StaticResource NovaTextBox}" LostFocus="OnOptionChanged" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="Retraso arranque (s)" FontSize="11" Foreground="{DynamicResource TextMuted}" />
+                            <TextBox x:Name="StartupDelayBox" Style="{StaticResource NovaTextBox}" LostFocus="OnOptionChanged" />
+                        </StackPanel>
+                    </UniformGrid>
+
+                    <WrapPanel>
+                        <CheckBox x:Name="AutoGamingCheck" Style="{StaticResource NovaCheckBox}" Content="Modo Gaming automático" Click="OnOptionChanged" Margin="0,0,14,6" />
+                        <CheckBox x:Name="CaptureFpsCheck" Style="{StaticResource NovaCheckBox}" Content="Captura ETW FPS" Click="OnOptionChanged" Margin="0,0,14,6" />
+                        <CheckBox x:Name="BandDiffCheck" Style="{StaticResource NovaCheckBox}" Content="Envío USB por bandas (BandDiff)" Click="OnOptionChanged" Margin="0,0,14,6" />
+                        <CheckBox x:Name="SoftwareRenderCheck" Style="{StaticResource NovaCheckBox}" Content="Renderizado por software" Click="OnOptionChanged" Margin="0,0,14,6" />
+                        <CheckBox x:Name="MotherboardCheck" Style="{StaticResource NovaCheckBox}" Content="Sensores placa base" Click="OnOptionChanged" Margin="0,0,0,6" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- General, Elevated Startup & PawnIO -->
+            <Border Style="{StaticResource NovaCard}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="ARRANQUE ELEVADO, PRIVILEGIOS Y APARIENCIA" Style="{StaticResource NovaPanelHeader}" />
+                    <WrapPanel Margin="0,0,0,8">
+                        <CheckBox x:Name="ToTrayCheck" Style="{StaticResource NovaCheckBox}" Content="Minimizar a bandeja" Click="OnOptionChanged" Margin="0,0,14,6" />
+                        <CheckBox x:Name="StartHiddenCheck" Style="{StaticResource NovaCheckBox}" Content="Iniciar oculto" Click="OnOptionChanged" Margin="0,0,14,6" />
+                        <CheckBox x:Name="RestoreDesignCheck" Style="{StaticResource NovaCheckBox}" Content="Restaurar último diseño" Click="OnOptionChanged" Margin="0,0,14,6" />
+                        <CheckBox x:Name="LightThemeCheck" Style="{StaticResource NovaCheckBox}" Content="Tema claro" Click="OnOptionChanged" Margin="0,0,14,6" />
+                        <CheckBox x:Name="AutoStartCheck" Style="{StaticResource NovaCheckBox}" Content="Inicio automático con Windows (privilegios altos)" Click="OnAutoStartClick" Margin="0,0,0,6" />
+                    </WrapPanel>
+                    <TextBlock x:Name="StartupStateText" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <WrapPanel>
+                        <Button x:Name="BtnElevate" Style="{StaticResource NovaButton}" Content="Reiniciar con privilegios de administrador" Click="OnElevateClick" Margin="0,0,8,0" />
+                        <Button Style="{StaticResource NovaButton}" Content="Instalar controlador CPU (PawnIO verificado SHA-256)" Click="OnInstallPawnIoClick" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Storage & Backups + Public Releases Updates -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource NovaCard}">
+                    <StackPanel>
+                        <TextBlock Text="ALMACENAMIENTO Y COPIAS DE SEGURIDAD" Style="{StaticResource NovaPanelHeader}" />
+                        <TextBlock x:Name="StoragePathText" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                        <WrapPanel>
+                            <Button Style="{StaticResource NovaButton}" Content="Crear respaldo" Click="OnCreateBackupClick" Margin="0,0,6,6" />
+                            <Button Style="{StaticResource NovaButton}" Content="Restaurar último respaldo" Click="OnRestoreBackupClick" Margin="0,0,6,6" />
+                            <Button Style="{StaticResource NovaToolButton}" Content="Abrir carpeta" Click="OnOpenDataFolderClick" Margin="0,0,0,6" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="2" Style="{StaticResource NovaCard}">
+                    <StackPanel>
+                        <TextBlock Text="ACTUALIZACIONES (NOVA-STUDIO-RELEASES)" Style="{StaticResource NovaPanelHeader}" />
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock Text="Canal:" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="0,0,8,0" />
+                            <ComboBox x:Name="UpdateChannelCombo" Style="{StaticResource NovaComboBox}" Width="150" HorizontalAlignment="Left" />
+                        </DockPanel>
+                        <TextBlock x:Name="UpdateStatusText" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                   Text="Versión actual: 5.0.0 · Canal público sin tokens embebidos." />
+                        <WrapPanel>
+                            <Button Style="{StaticResource NovaPrimaryButton}" Content="Comprobar actualizaciones" Click="OnCheckUpdatesClick" Margin="0,0,6,6" />
+                            <Button x:Name="BtnDownloadUpdate" Style="{StaticResource NovaButton}" Content="Descargar e instalar (SHA-256)" Click="OnDownloadUpdateClick" IsEnabled="False" Margin="0,0,0,6" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

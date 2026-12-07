@@ -1,14 +1,33 @@
-# Binary / compiled / installer artifacts from original environment
+# Local original binaries, installers & personal user backups (DO NOT COMMIT)
 Setup.exe
 NOVA Studio/
 *.nova
+*.log
+logs/
+backups/
+migration-backup-*/
 
-# .NET build artifacts
+# Secrets, credentials & local configs
+.env
+.env.*
+*.key
+*.pfx
+*.pem
+*secret*
+*token*
+!src/NOVA.Studio/Themes/TokensDark.xaml
+!src/NOVA.Studio/Themes/TokensLight.xaml
+appsettings.local.json
+
+# .NET build, publish, test & benchmark outputs
 bin/
 obj/
 publish/
+installer/output/
 TestResults/
+BenchmarkDotNet.Artifacts/
 *.user
 *.suo
 .vs/
-BenchmarkDotNet.Artifacts/
+*.tmp
+*.bak
