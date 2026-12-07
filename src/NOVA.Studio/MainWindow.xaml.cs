@@ -50,6 +50,7 @@ public partial class MainWindow : Window
     private int lastDemandLayerCount = -1;
     private bool lastDemandIncludeAll;
     private bool lastDemandActiveOutput;
+    private bool lastDemandSimSensors;
     private bool lastGaming;
     private bool wasVisible = true;
     private readonly HashSet<string> usedSensors = new();
@@ -430,12 +431,13 @@ public partial class MainWindow : Window
         }
         wasVisible = visible;
 
+        bool simSensors = Simulation.UseSimulatedSensors;
         bool includeAll = visible && Shell.ActiveSection == NavSection.Sensors;
-        bool activeOutput = visible || Simulation.UseSimulatedSensors || (!Runtime.Preferences.Simulation && Runtime.Device.Connected && !Runtime.Options.Paused && !Runtime.Options.ScreenOff && !RuntimeState.OutputOff);
+        bool activeOutput = visible || simSensors || (!Runtime.Preferences.Simulation && Runtime.Device.Connected && !Runtime.Options.Paused && !Runtime.Options.ScreenOff && !RuntimeState.OutputOff);
 
         Project proj = Runtime.Project;
         int layerCount = proj.Layers.Count;
-        if (!demandDirty && ReferenceEquals(lastDemandProject, proj) && lastDemandLayerCount == layerCount && lastDemandIncludeAll == includeAll && lastDemandActiveOutput == activeOutput)
+        if (!demandDirty && ReferenceEquals(lastDemandProject, proj) && lastDemandLayerCount == layerCount && lastDemandIncludeAll == includeAll && lastDemandActiveOutput == activeOutput && lastDemandSimSensors == simSensors)
         {
             return;
         }
@@ -444,6 +446,7 @@ public partial class MainWindow : Window
         lastDemandLayerCount = layerCount;
         lastDemandIncludeAll = includeAll;
         lastDemandActiveOutput = activeOutput;
+        lastDemandSimSensors = simSensors;
 
         usedSensors.Clear();
         chartSensors.Clear();
@@ -463,7 +466,15 @@ public partial class MainWindow : Window
             }
         }
         Runtime.Sensors.SetCharts(chartSensors);
-        Runtime.Sensors.SetDemand(usedSensors, includeAll);
+        // When simulated sensors are active, keep hardware LibreHardwareMonitor polling dormant
+        // to eliminate redundant ~1 MiB/s background allocations and prevent hardware overwrites.
+        Runtime.Sensors.SetDemand(simSensors ? Array.Empty<string>() : usedSensors, includeAll && !simSensors);
+    }
+
+    internal void RefreshSensorDemandForTest()
+    {
+        demandDirty = true;
+        ConfigureDemand();
     }
 
     private void UpdateTickInterval(bool visible, bool usbActive, bool animated, bool smoothing)
@@ -934,8 +945,38 @@ public partial class MainWindow : Window
         int g1_0 = GC.CollectionCount(1);
         int g2_0 = GC.CollectionCount(2);
         Stopwatch sw = Stopwatch.StartNew();
+        TimeSpan prevCpu = cpu0;
+        double prevElapsed = 0.0;
+        List<double> cpuSamples = new();
+        double privSum = 0.0, wsSum = 0.0, commSum = 0.0;
+        double privMax = 0.0, wsMax = 0.0, commMax = 0.0;
+        int sampleCount = 0;
 
-        await Task.Delay(durationMs);
+        int remaining = durationMs;
+        while (remaining > 0)
+        {
+            int step = Math.Min(500, remaining);
+            await Task.Delay(step);
+            remaining -= step;
+
+            proc.Refresh();
+            double nowElapsed = sw.Elapsed.TotalSeconds;
+            double dt = Math.Max(0.05, nowElapsed - prevElapsed);
+            TimeSpan nowCpu = proc.TotalProcessorTime;
+            double intervalCpu = (nowCpu - prevCpu).TotalSeconds / (dt * Environment.ProcessorCount) * 100.0;
+            cpuSamples.Add(Math.Max(0.0, intervalCpu));
+            prevCpu = nowCpu;
+            prevElapsed = nowElapsed;
+
+            double pMiB = proc.PrivateMemorySize64 / (1024.0 * 1024.0);
+            double wMiB = proc.WorkingSet64 / (1024.0 * 1024.0);
+            double cMiB = proc.PagedMemorySize64 / (1024.0 * 1024.0);
+            privSum += pMiB; wsSum += wMiB; commSum += cMiB;
+            if (pMiB > privMax) privMax = pMiB;
+            if (wMiB > wsMax) wsMax = wMiB;
+            if (cMiB > commMax) commMax = cMiB;
+            sampleCount++;
+        }
 
         sw.Stop();
         proc.Refresh();
@@ -948,9 +989,12 @@ public partial class MainWindow : Window
 
         double secs = Math.Max(0.001, sw.Elapsed.TotalSeconds);
         double cpuPct = (cpu1 - cpu0).TotalSeconds / (secs * Environment.ProcessorCount) * 100.0;
-        double privMiB = proc.PrivateMemorySize64 / (1024.0 * 1024.0);
-        double wsMiB = proc.WorkingSet64 / (1024.0 * 1024.0);
-        double committedMiB = proc.PagedMemorySize64 / (1024.0 * 1024.0);
+        cpuSamples.Sort();
+        double cpuMaxPct = cpuSamples.Count > 0 ? cpuSamples[^1] : cpuPct;
+        double cpuP95Pct = cpuSamples.Count > 0 ? cpuSamples[Math.Min(cpuSamples.Count - 1, (int)Math.Ceiling(cpuSamples.Count * 0.95) - 1)] : cpuPct;
+        double privMiB = sampleCount > 0 ? privSum / sampleCount : proc.PrivateMemorySize64 / (1024.0 * 1024.0);
+        double wsMiB = sampleCount > 0 ? wsSum / sampleCount : proc.WorkingSet64 / (1024.0 * 1024.0);
+        double committedMiB = sampleCount > 0 ? commSum / sampleCount : proc.PagedMemorySize64 / (1024.0 * 1024.0);
         uint gdiObjects = GetGuiResources(proc.Handle, 0u);
         uint userObjects = GetGuiResources(proc.Handle, 1u);
         long readBytes = (long)(io1.ReadTransferCount - io0.ReadTransferCount);
@@ -962,9 +1006,14 @@ public partial class MainWindow : Window
         return new Dictionary<string, object>
         {
             ["cpuPct"] = Math.Round(cpuPct, 3),
+            ["cpuMaxPct"] = Math.Round(cpuMaxPct, 3),
+            ["cpuP95Pct"] = Math.Round(cpuP95Pct, 3),
             ["privateMiB"] = Math.Round(privMiB, 2),
+            ["privateMaxMiB"] = Math.Round(privMax, 2),
             ["workingSetMiB"] = Math.Round(wsMiB, 2),
+            ["workingSetMaxMiB"] = Math.Round(wsMax, 2),
             ["committedMiB"] = Math.Round(committedMiB, 2),
+            ["committedMaxMiB"] = Math.Round(commMax, 2),
             ["threads"] = proc.Threads.Count,
             ["handles"] = proc.HandleCount,
             ["gdiObjects"] = gdiObjects,
@@ -994,28 +1043,50 @@ public partial class MainWindow : Window
                 ["profile"] = RuntimeState.Options.Profile
             };
 
-            // Phase 1: UI visible on Home
+            // Phase 1: UI visible on Home (no interaction)
             Shell.ActiveSection = NavSection.Home;
             report["uiOpenHome"] = await MeasurePhaseAsync(settleMs: 1200, durationMs: 3000);
 
-            // Phase 2: Hidden in tray, idle (no simulation, no USB)
+            // Phase 2: Real hardware sensor monitoring active (Sensors view open, UseSimulatedSensors = false)
+            Simulation.UseSimulatedSensors = false;
+            Shell.ActiveSection = NavSection.Sensors;
+            report["realSensorsActive"] = await MeasurePhaseAsync(settleMs: 1200, durationMs: 4000);
+
+            // Phase 3: Hidden in tray, idle (no simulation, no USB)
+            Shell.ActiveSection = NavSection.Home;
             Hide();
             report["idleHidden"] = await MeasurePhaseAsync(settleMs: 2000, durationMs: 5000);
 
-            // Phase 3: Hidden in tray, simulated sensors active + active advanced hardware template
+            // Phase 4: Hidden in tray, simulated sensors active + active advanced hardware template
             Simulation.UseSimulatedSensors = true;
             Simulation.SensorSource.Scenario = SimulationScenario.Gaming;
             Runtime.Project = Templates.Hardware("NOVA Probe Gaming", advanced: true);
             ForceRenderNow();
             report["backgroundActiveSensors"] = await MeasurePhaseAsync(settleMs: 1500, durationMs: 5000);
 
-            // Phase 4: Visible on Editor with complex project (Shinobi if provided) + active sensors
+            // Phase 5: Visible on Editor with simple 4-layer project
             RestoreWindow();
-            if (!string.IsNullOrEmpty(projectPath) && File.Exists(projectPath))
+            Runtime.Project = new Project
             {
-                Runtime.Project = Store.Import(projectPath);
-            }
+                Name = "NOVA Probe Simple",
+                Background = "#0D1017",
+                Layers =
+                [
+                    new Layer { Name = "Title", Kind = "Text", Text = "NOVA", Color = "#FFFFFF", X = 20, Y = 20, Width = 280, Height = 36, FontSize = 24 },
+                    new Layer { Name = "CPU", Kind = "Sensor", Sensor = "cpu.load", Unit = "%", Color = "#4CC9F0", X = 20, Y = 80, Width = 140, Height = 36, FontSize = 22 },
+                    new Layer { Name = "GPU", Kind = "Sensor", Sensor = "gpu.load", Unit = "%", Color = "#72EFDD", X = 170, Y = 80, Width = 130, Height = 36, FontSize = 22 },
+                    new Layer { Name = "Clock", Kind = "Clock", Text = "HH:mm", Color = "#CBD5E1", X = 20, Y = 140, Width = 280, Height = 36, FontSize = 20 }
+                ]
+            };
             Shell.ActiveSection = NavSection.Editor;
+            editorView?.BindProject();
+            ForceRenderNow();
+            report["simpleEditorVisible"] = await MeasurePhaseAsync(settleMs: 1000, durationMs: 4000);
+
+            // Phase 6: Visible on Editor with complex project (Shinobi if provided, else advanced hardware template)
+            Runtime.Project = (!string.IsNullOrEmpty(projectPath) && File.Exists(projectPath))
+                ? Store.Import(projectPath)
+                : Templates.Hardware("NOVA Probe Complex", advanced: true);
             editorView?.BindProject();
             ForceRenderNow();
             report["complexVisible"] = await MeasurePhaseAsync(settleMs: 1500, durationMs: 5000);

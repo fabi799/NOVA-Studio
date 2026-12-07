@@ -226,4 +226,45 @@ public sealed class AppRuntimeTests
         Assert.IsTrue(opened.Set());
         Assert.IsTrue(ev.WaitOne(500));
     }
+
+    [TestMethod]
+    public void SimulatedSensorsKeepHardwareSensorDemandDormant()
+    {
+        string root = TestHelpers.CreateIsolatedRoot("nova_simdem_");
+        try
+        {
+            RuntimeState.Testing = true;
+            RuntimeState.InstanceSuffix = "-test-simdem-" + Guid.NewGuid().ToString("N")[..6];
+            TestHelpers.RunSta(() =>
+            {
+                System.Windows.Application app = System.Windows.Application.Current
+                    ?? new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+                ThemeManager.Initialize(app, light: false);
+
+                MainWindow win = new(startHidden: true);
+                try
+                {
+                    win.PrepareHiddenStartup();
+                    win.Runtime.Project = Templates.Hardware("Test Sim Demand", advanced: true);
+                    win.Simulation.UseSimulatedSensors = true;
+                    win.RefreshSensorDemandForTest();
+                    // Wait briefly for Sensors.Poll to process empty demand
+                    System.Threading.Thread.Sleep(250);
+                    Assert.AreEqual(0, RuntimeState.Metrics.ActiveSensors, "Hardware sensor polling demand must be 0 when simulated sensors are enabled.");
+                    Assert.AreEqual(0, RuntimeState.Metrics.ActiveHardware, "LibreHardwareMonitor hardware updates must stay dormant during simulated sensors.");
+                }
+                finally
+                {
+                    win.Runtime.Dispose();
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            RuntimeState.InstanceSuffix = "";
+            RuntimeState.Testing = false;
+            TestHelpers.CleanupRoot(root);
+        }
+    }
 }
