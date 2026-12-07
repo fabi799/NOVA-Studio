@@ -25,25 +25,28 @@
 
 ---
 
-## Publicación `v5.0.0-rc.5` (Pre-release) verificada (2026-12-07)
+## Publicación `v5.0.1` (Estable — Latest Release) verificada (2026-12-07)
 
-- **Etiqueta:** `v5.0.0-rc.5` sobre `develop` (`97cbd51`), `main` preservada intacta en `b6b25c8` (`v4.0.0-baseline`).
-- **Workflows GitHub Actions:** `NOVA Studio CI` (`47792070944`, `success`) y `NOVA Studio Release` (`47792632339`, `success`).
-- **Pre-releases publicados (`isPrerelease: true`):**
-  - Privado: `https://github.com/fabi799/NOVA-Studio/releases/tag/v5.0.0-rc.5`
-  - Público (espejo de binarios): `https://github.com/fabi799/NOVA-Studio-Releases/releases/tag/v5.0.0-rc.5` *(nota: `RELEASES_REPO_TOKEN` no está configurado en Actions, por lo que los 3 artefactos verificados del CI se replicaron tras comprobar sus SHA-256)*.
+- **Etiqueta:** `v5.0.1` sobre `main` (`1e12475`, fusionada desde `develop` `92da553`); `v4.0.0-baseline` preservada en `b6b25c8`.
+- **Workflow GitHub Actions:** `NOVA Studio Release` (`47801805542`, `success`, `2m47s`).
+- **Releases estables publicadas (`Latest`, `isPrerelease: false`, releases anteriores preservadas):**
+  - Privado: `https://github.com/fabi799/NOVA-Studio/releases/tag/v5.0.1`
+  - Público (espejo de binarios): `https://github.com/fabi799/NOVA-Studio-Releases/releases/tag/v5.0.1`
 - **Huellas SHA-256 verificadas (`SHA256SUMS.txt`):**
-  - `NOVA-Studio-Setup.exe` (`54,75 MiB`): `801C15B50F82EC2A21E11E62835B36208C813BFCB4D09CE08D70277D02A39427`
-  - `NOVA-Studio-v5.0.0-rc.5-win-x64-portable.zip` (`69,36 MiB`): `C9A2ECBAB4C19EAC101081158DBC1A3D89095131AD6A5635C507038C36216FBB`
-- **Verificación en vivo de `UpdateService` (`[REAL]`):** desde `5.0.0-rc.4` en canal `Experimental` detecta `v5.0.0-rc.5` (`NOVA-Studio-Setup.exe`, `SHA256SUMS.txt` presente); en canal `Stable` ignora correctamente el pre-release.
+  - `NOVA-Studio-Setup.exe`: `D68726D7E5C5F2244262D81ED49664A4B6DC1312C3D6F59207B7F70FC07D70FF`
+  - `NOVA-Studio-v5.0.1-win-x64-portable.zip`: `34BB1F5B17F445A31F2D37083B470851A1BB3EEE7040EF7E1669F48D1C54DDB5`
+- **Verificación en vivo de `UpdateService` (`[REAL]`):**
+  - `4.0.0` (`Stable`) → detecta `v5.0.1` (`NOVA-Studio-Setup.exe`, `SHA256SUMS.txt` presente).
+  - `5.0.0-rc.5` (`Stable` y `Experimental`) → detecta `v5.0.1`.
+  - `5.0.1` (`Stable`) → al día (`null`, sin downgrades).
 
 ---
 
 ## Próximo paso exacto
 
-1. Instalar `NOVA-Studio-Setup.exe` (`v5.0.0-rc.5`) desde `NOVA-Studio-Releases` en el PC de sobremesa con la pantalla física (`COM3`) para completar `HW-01`..`HW-08` y validar el reinicio físico sin ventana negra.
-2. (Opcional) Configurar el secreto `RELEASES_REPO_TOKEN` en `fabi799/NOVA-Studio` para que futuras etiquetas repliquen automáticamente a `NOVA-Studio-Releases`.
-3. Una vez superado `HW-01`..`HW-08`, autorizar la fusión `develop` → `main` y la publicación de `v5.0.0` estable.
+1. Instalar o actualizar a **`v5.0.1`** desde el actualizador integrado o desde `NOVA-Studio-Releases`.
+2. *(Opcional)* Configurar el secreto `RELEASES_REPO_TOKEN` en GitHub Actions para automatizar el espejo público en futuras etiquetas.
+3. Siguiente ciclo de desarrollo en `develop`: `P1-05` (`"Diseño alternativo"` y controles avanzados en `SettingsView`) y `P2-01`..`P2-03`.
 
 ---
 
