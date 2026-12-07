@@ -18,6 +18,7 @@ El desarrollo principal se realiza en portátil **sin la minipantalla USB Turing
 | Impacto GPU / Gaming A/B (carga 3D OpenGL en RTX 5070) | `scripts/run-gpu-gaming-ab.ps1` (3 reps × 6 configs, sin VSync): `0,0` microstutters, Modo Gaming `−0,44 %` FPS, Ultraeficiente `0,255 %` CPU NOVA | `[REAL — OpenGL 3D]` |
 | Prueba de estabilidad prolongada 60 min + 10 min post-opt | `run-endurance.ps1 -Minutes 60`: `120` muestras, `GDI=72–72`, `0 B` disco, sin fugas. Post-opt (`ADR-013`): CPU estacionaria **`0,067 %`** (`−63,2 %`) | `[REAL]` |
 | Benchmark final 11 escenarios (`NOVA.Studio.exe` `asInvoker`) | `run-final-resource-benchmark.ps1`: arranque frío `562,3 ms` oculto / `565,8 ms` visible; caliente `469,0 / 531,8 ms`; Modo Gaming bajo carga 3D `612,1 vs 614,5 FPS` (`−0,39 %`, `+0,01 W`, `0,0` stutters) | `[REAL]` |
+| Resiliencia bajo compilaciones paralelas `.NET` (`ADR-014`) | `run-load-resilience-bench.ps1` (3 reps × 2 `dotnet build --no-incremental`): USB FPS `1,11 → 1,55` (`+39,6 %`), USB p95 `2782 → 664 ms` (`−76,1 %`), Drops `66 → 0`, `N/D` `306,7 → 0` (`316,7` `En caché (Xs)`), Priv `82,97 → 79,01 MiB` | `[REAL]` + `[SIM]` (`[HW PENDIENTE]` en pantalla física `COM3`) |
 
 ## Resolución de promoción a `v5.0.1` estable (2026-12-07)
 

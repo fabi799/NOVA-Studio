@@ -602,6 +602,11 @@ public sealed class Renderer
 			dc.DrawRoundedRectangle(Brushes.Black, null, new Rect(l.Shadow, l.Shadow, l.Width, l.Height), l.Radius, l.Radius);
 			dc.Pop();
 		}
+		bool staleVisual = reading is { IsStaleValue: true } && v.HasValue && l.Kind is "Bar" or "Gauge" or "Chart";
+		if (staleVisual)
+		{
+			dc.PushOpacity(0.78);
+		}
 		switch (l.Kind)
 		{
 		case "Image":
@@ -707,6 +712,10 @@ public sealed class Renderer
 			break;
 		}
 		}
+		if (staleVisual)
+		{
+			dc.Pop();
+		}
 	}
 
 	private static void Hand(DrawingContext dc, Point p, double r, double angle, string color, double width)
@@ -734,7 +743,13 @@ public sealed class Renderer
 		}
 		try
 		{
-			return v.Value.ToString(l.Format, CultureInfo.CurrentCulture) + (string.IsNullOrEmpty(l.Unit) ? "" : (" " + l.Unit));
+			string formatted = v.Value.ToString(l.Format, CultureInfo.CurrentCulture) + (string.IsNullOrEmpty(l.Unit) ? "" : (" " + l.Unit));
+			if (reading is { IsStaleValue: true } && l.Kind == "Sensor")
+			{
+				int age = Math.Max(1, reading.AgeSeconds(Environment.TickCount64));
+				return $"{formatted} ({age}s)";
+			}
+			return formatted;
 		}
 		catch
 		{

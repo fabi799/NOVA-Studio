@@ -6,6 +6,10 @@ public sealed class Metrics
 
 	public long SensorPublications;
 
+	public long SensorErrors;
+
+	public long SensorStaleFallbacks;
+
 	public long Rendered;
 
 	public long RenderSkipped;
@@ -44,7 +48,7 @@ public sealed class Metrics
 	{
 		return new
 		{
-			SensorBatches, SensorPublications, Rendered, RenderSkipped, Encoded, Sent, SameFrames, Dropped, UsbErrors, UsbBytes,
+			SensorBatches, SensorPublications, SensorErrors, SensorStaleFallbacks, Rendered, RenderSkipped, Encoded, Sent, SameFrames, Dropped, UsbErrors, UsbBytes,
 			SensorMs, RenderMs, EncodeMs, SendMs, ActiveSensors, ActiveHardware, SensorState, DeviceState, FpsState
 		};
 	}

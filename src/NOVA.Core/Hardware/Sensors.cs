@@ -39,7 +39,11 @@ public sealed class Sensors : IDisposable
 
 	private readonly CancellationTokenSource stop = new CancellationTokenSource();
 
-	private readonly SemaphoreSlim wake = new SemaphoreSlim(0, 1);
+	private readonly ManualResetEventSlim stopEvent = new ManualResetEventSlim(false);
+
+	private readonly AutoResetEvent wakeEvent = new AutoResetEvent(false);
+
+	private readonly WaitHandle[] waitHandles;
 
 	private readonly object sync = new object();
 
@@ -79,7 +83,9 @@ public sealed class Sensors : IDisposable
 
 	private volatile bool reschedule;
 
-	private Task? worker;
+	private Thread? workerThread;
+
+	private int diskReadInFlight;
 
 	private long revision;
 
@@ -90,6 +96,15 @@ public sealed class Sensors : IDisposable
 	public int Interval = 1000;
 
 	public string Status = "Inicializando sensores";
+
+	public string? WorkerThreadName { get; private set; }
+
+	public bool WorkerIsThreadPool { get; private set; }
+
+	public Sensors()
+	{
+		waitHandles = new WaitHandle[] { stopEvent.WaitHandle, wakeEvent };
+	}
 
 	public long Revision
 	{
@@ -134,15 +149,31 @@ public sealed class Sensors : IDisposable
 
 	private static Reading Fresh(Reading r)
 	{
-		if (!r.Value.HasValue || !IsStale(r, Environment.TickCount64, RuntimeState.SensorInterval(r.Id, RuntimeState.Category(r))))
+		if (!r.Value.HasValue)
 		{
 			return r;
 		}
-		return r with
+		long now = Environment.TickCount64;
+		int interval = RuntimeState.SensorInterval(r.Id, RuntimeState.Category(r));
+		if (IsHardExpired(r, now, interval))
 		{
-			Value = null,
-			State = "Obsoleto"
-		};
+			return r with
+			{
+				Value = null,
+				IsStaleValue = false,
+				State = "Obsoleto"
+			};
+		}
+		if (IsSoftStale(r, now, interval))
+		{
+			int ageSec = Math.Max(1, r.AgeSeconds(now));
+			return r with
+			{
+				IsStaleValue = true,
+				State = $"En caché ({ageSec}s)"
+			};
+		}
+		return r;
 	}
 
 	public double[] Trail(string id)
@@ -257,103 +288,130 @@ public sealed class Sensors : IDisposable
 	{
 		try
 		{
-			if (wake.CurrentCount == 0)
-			{
-				wake.Release();
-			}
+			wakeEvent.Set();
 		}
 		catch (ObjectDisposedException)
-		{
-		}
-		catch (SemaphoreFullException)
 		{
 		}
 	}
 
 	public void Start(bool board)
 	{
-		if (worker != null)
+		if (workerThread != null)
 		{
 			return;
 		}
-		worker = Task.Run(async () =>
+		workerThread = new Thread(() => RunSensorLoop(board))
 		{
-			try
+			Name = "NOVA-Sensors",
+			IsBackground = true,
+			Priority = ThreadPriority.BelowNormal
+		};
+		workerThread.Start();
+	}
+
+	private void RunSensorLoop(bool board)
+	{
+		WorkerThreadName = Thread.CurrentThread.Name;
+		WorkerIsThreadPool = Thread.CurrentThread.IsThreadPoolThread;
+		try
+		{
+			computer.IsCpuEnabled = true;
+			computer.IsGpuEnabled = true;
+			computer.IsMemoryEnabled = true;
+			computer.IsStorageEnabled = true;
+			computer.IsNetworkEnabled = true;
+			computer.IsMotherboardEnabled = board;
+			computer.IsControllerEnabled = board;
+			computer.Open();
+			foreach (IHardware item in computer.Hardware)
 			{
-				computer.IsCpuEnabled = true;
-				computer.IsGpuEnabled = true;
-				computer.IsMemoryEnabled = true;
-				computer.IsStorageEnabled = true;
-				computer.IsNetworkEnabled = true;
-				computer.IsMotherboardEnabled = board;
-				computer.IsControllerEnabled = board;
-				computer.Open();
-				foreach (IHardware item in computer.Hardware)
+				Discover(item);
+			}
+			ScheduleDiskReadAsync();
+			lock (sync)
+			{
+				SystemRead();
+				Aliases();
+				values["present.fps"] = new Reading("present.fps", "Presentaciones de la aplicación (ETW)", "Ventana en primer plano", "FPS", "FPS", null);
+				values["present.ms"] = new Reading("present.ms", "Intervalo entre presentaciones (ETW)", "Ventana en primer plano", "FPS", "ms", null);
+			}
+			Interlocked.Increment(ref revision);
+			Reading? valueOrDefault = values.GetValueOrDefault("cpu.temp");
+			Status = ((((object)valueOrDefault == null || !valueOrDefault.Value.HasValue) && !Startup.Elevated) ? "CPU sin acceso: reinicia NOVA elevada (Rendimiento)" : "Sensores listos · actualización por demanda");
+			while (!stop.IsCancellationRequested)
+			{
+				int value;
+				try
 				{
-					Discover(item);
+					value = Poll();
 				}
-				DiskRead();
-				lock (sync)
+				catch (Exception ex)
 				{
-					SystemRead();
-					Aliases();
-					values["present.fps"] = new Reading("present.fps", "Presentaciones de la aplicación (ETW)", "Ventana en primer plano", "FPS", "FPS", null);
-					values["present.ms"] = new Reading("present.ms", "Intervalo entre presentaciones (ETW)", "Ventana en primer plano", "FPS", "ms", null);
-				}
-				Interlocked.Increment(ref revision);
-				Sensors sensors = this;
-				Reading? valueOrDefault = values.GetValueOrDefault("cpu.temp");
-				sensors.Status = ((((object)valueOrDefault == null || !valueOrDefault.Value.HasValue) && !Startup.Elevated) ? "CPU sin acceso: reinicia NOVA elevada (Rendimiento)" : "Sensores listos · actualización por demanda");
-				while (!stop.IsCancellationRequested)
-				{
-					int value;
-					try
+					RuntimeState.Metrics.SensorErrors++;
+					Store.Log(ex);
+					Status = "Error temporal de sensores: " + ex.Message;
+					long nowErr = Environment.TickCount64;
+					lock (sync)
 					{
-						value = Poll();
-					}
-					catch (Exception ex)
-					{
-						Store.Log(ex);
-						Status = "Error temporal de sensores: " + ex.Message;
-						lock (sync)
+						string[] array = values.Keys.ToArray();
+						foreach (string key in array)
 						{
-							string[] array = values.Keys.ToArray();
-							foreach (string key in array)
+							Reading prev = values[key];
+							int interval = RuntimeState.SensorInterval(key, RuntimeState.Category(prev));
+							if (prev.Value.HasValue && prev.LastValidTick > 0 && (nowErr - prev.LastValidTick) <= HoldLimitMs(interval))
 							{
-								values[key] = values[key] with
+								int ageSec = Math.Max(1, prev.AgeSeconds(nowErr));
+								values[key] = prev with
+								{
+									IsStaleValue = true,
+									State = $"En caché ({ageSec}s)"
+								};
+								RuntimeState.Metrics.SensorStaleFallbacks++;
+							}
+							else
+							{
+								values[key] = prev with
 								{
 									Value = null,
+									IsStaleValue = false,
 									State = "Error de proveedor"
 								};
 							}
-							Interlocked.Increment(ref revision);
 						}
-						value = 30000;
+						Interlocked.Increment(ref revision);
 					}
-					await wake.WaitAsync(Math.Clamp(value, 100, 60000), stop.Token);
+					value = 5000;
 				}
-			}
-			catch (OperationCanceledException)
-			{
-			}
-			catch (Exception ex3)
-			{
-				Status = "Error de sensores: " + ex3.Message;
-				Store.Log(ex3);
-			}
-			finally
-			{
-				presents.Dispose();
-				try
+				int waitMs = Math.Clamp(value, 100, 60000);
+				int idx = WaitHandle.WaitAny(waitHandles, waitMs);
+				if (idx == 0)
 				{
-					computer.Close();
-				}
-				catch (Exception e)
-				{
-					Store.Log(e);
+					break;
 				}
 			}
-		});
+		}
+		catch (OperationCanceledException)
+		{
+		}
+		catch (Exception ex3)
+		{
+			RuntimeState.Metrics.SensorErrors++;
+			Status = "Error de sensores: " + ex3.Message;
+			Store.Log(ex3);
+		}
+		finally
+		{
+			presents.Dispose();
+			try
+			{
+				computer.Close();
+			}
+			catch (Exception e)
+			{
+				Store.Log(e);
+			}
+		}
 	}
 
 	private static string Unit(SensorType t)
@@ -528,7 +586,7 @@ public sealed class Sensors : IDisposable
 		}
 		if (wantDisk)
 		{
-			DiskRead();
+			ScheduleDiskReadAsync();
 		}
 		bool flag = RuntimeState.Options.CaptureFps && wantPresent;
 		if (flag)
@@ -584,28 +642,25 @@ public sealed class Sensors : IDisposable
 					newVal = text == "present.fps" ? presentSample.Fps : presentSample.Ms;
 				}
 
-				string newState = newVal.HasValue ? "Disponible" : "N/D";
-				Reading updated = prev with
+				int nextInterval = RuntimeState.SensorInterval(text, RuntimeState.Category(prev));
+				long holdLimit = HoldLimitMs(nextInterval);
+				Reading updated;
+				if (newVal.HasValue)
 				{
-					Value = newVal,
-					SampledTick = now,
-					State = newState
-				};
-				bool changed = prev.Value != updated.Value || prev.State != updated.State;
-				values[text] = updated;
-				RuntimeState.Metrics.SensorPublications++;
-				if (changed || chartDemand.Contains(text) || (systemChanged && text.StartsWith("system.", StringComparison.Ordinal)))
-				{
-					Interlocked.Increment(ref revision);
-				}
-				if (updated.Value.HasValue)
-				{
+					updated = prev with
+					{
+						Value = newVal,
+						SampledTick = now,
+						LastValidTick = now,
+						IsStaleValue = false,
+						State = "Disponible"
+					};
 					failures[text] = 0;
 					if (!history.TryGetValue(text, out Queue<double>? value6))
 					{
 						value6 = (history[text] = new Queue<double>());
 					}
-					value6.Enqueue(updated.Value.Value);
+					value6.Enqueue(newVal.Value);
 					while (value6.Count > 120)
 					{
 						value6.Dequeue();
@@ -613,14 +668,45 @@ public sealed class Sensors : IDisposable
 				}
 				else
 				{
-					smooth.Remove(text);
-					if (history.TryGetValue(text, out Queue<double>? value7))
+					if (pollFailedHw.Count > 0 || prev.Value.HasValue)
 					{
-						value7.Clear();
+						RuntimeState.Metrics.SensorErrors++;
 					}
 					failures[text] = failures.GetValueOrDefault(text) + 1;
+					if (prev.Value.HasValue && prev.LastValidTick > 0 && (now - prev.LastValidTick) <= holdLimit)
+					{
+						int ageSec = Math.Max(1, prev.AgeSeconds(now));
+						updated = prev with
+						{
+							SampledTick = now,
+							IsStaleValue = true,
+							State = $"En caché ({ageSec}s)"
+						};
+						RuntimeState.Metrics.SensorStaleFallbacks++;
+					}
+					else
+					{
+						updated = prev with
+						{
+							Value = null,
+							SampledTick = now,
+							IsStaleValue = false,
+							State = "N/D"
+						};
+						smooth.Remove(text);
+						if (history.TryGetValue(text, out Queue<double>? value7))
+						{
+							value7.Clear();
+						}
+					}
 				}
-				int nextInterval = RuntimeState.SensorInterval(text, RuntimeState.Category(updated));
+				bool changed = prev.Value != updated.Value || prev.State != updated.State || prev.IsStaleValue != updated.IsStaleValue;
+				values[text] = updated;
+				RuntimeState.Metrics.SensorPublications++;
+				if (changed || chartDemand.Contains(text) || (systemChanged && text.StartsWith("system.", StringComparison.Ordinal)))
+				{
+					Interlocked.Increment(ref revision);
+				}
 				if (!text.StartsWith("present.", StringComparison.Ordinal) && failures.GetValueOrDefault(text) > 4)
 				{
 					nextInterval = Math.Max(nextInterval, 30000);
@@ -653,14 +739,35 @@ public sealed class Sensors : IDisposable
 		}
 	}
 
-	internal static bool IsStale(Reading r, long now, int interval)
+	internal static long FreshThresholdMs(int interval)
+		=> Math.Max(6000L, (long)interval * 3L);
+
+	internal static long HoldLimitMs(int interval)
+		=> Math.Max(30000L, (long)interval * 10L);
+
+	internal static bool IsSoftStale(Reading r, long now, int interval)
 	{
-		if (r.SampledTick > 0)
+		long tick = r.LastValidTick > 0 ? r.LastValidTick : r.SampledTick;
+		if (tick <= 0)
 		{
-			return now - r.SampledTick > Math.Max(5000L, (long)interval * 2L);
+			return false;
 		}
-		return false;
+		long age = now - tick;
+		return age > FreshThresholdMs(interval) && age <= HoldLimitMs(interval);
 	}
+
+	internal static bool IsHardExpired(Reading r, long now, int interval)
+	{
+		long tick = r.LastValidTick > 0 ? r.LastValidTick : r.SampledTick;
+		if (tick <= 0)
+		{
+			return false;
+		}
+		return (now - tick) > HoldLimitMs(interval);
+	}
+
+	internal static bool IsStale(Reading r, long now, int interval)
+		=> IsHardExpired(r, now, interval);
 
 	private void Expire()
 	{
@@ -695,15 +802,35 @@ public sealed class Sensors : IDisposable
 			for (int i = 0; i < expireScratch.Count; i++)
 			{
 				string text = expireScratch[i];
-				if (values.TryGetValue(text, out Reading? value) && value.Value.HasValue && IsStale(value, now, RuntimeState.SensorInterval(text, RuntimeState.Category(value))))
+				if (!values.TryGetValue(text, out Reading? value) || !value.Value.HasValue)
+				{
+					continue;
+				}
+				int interval = RuntimeState.SensorInterval(text, RuntimeState.Category(value));
+				if (IsHardExpired(value, now, interval))
 				{
 					values[text] = value with
 					{
 						Value = null,
+						IsStaleValue = false,
 						State = "Obsoleto"
 					};
 					smooth.Remove(text);
 					Interlocked.Increment(ref revision);
+				}
+				else if (IsSoftStale(value, now, interval))
+				{
+					int ageSec = Math.Max(1, value.AgeSeconds(now));
+					string cachedState = $"En caché ({ageSec}s)";
+					if (!value.IsStaleValue || value.State != cachedState)
+					{
+						values[text] = value with
+						{
+							IsStaleValue = true,
+							State = cachedState
+						};
+						Interlocked.Increment(ref revision);
+					}
 				}
 			}
 		}
@@ -712,6 +839,7 @@ public sealed class Sensors : IDisposable
 	private bool SystemRead()
 	{
 		bool changed = false;
+		long now = Environment.TickCount64;
 		Mem s = new Mem
 		{
 			Length = (uint)Marshal.SizeOf<Mem>()
@@ -720,29 +848,70 @@ public sealed class Sensors : IDisposable
 		{
 			double ramGb = Math.Round((double)(s.Total - s.Available) / 1073741824.0, 2);
 			double ramLoad = s.Load;
-			if (!values.TryGetValue("system.ram.used", out Reading? prevRam) || prevRam.Value != ramGb)
+			if (!values.TryGetValue("system.ram.used", out Reading? prevRam) || prevRam.Value != ramGb || prevRam.IsStaleValue)
 			{
-				values["system.ram.used"] = new Reading("system.ram.used", "RAM física usada", "Windows", "Data", "GB", ramGb);
+				values["system.ram.used"] = new Reading("system.ram.used", "RAM física usada", "Windows", "Data", "GB", ramGb) { SampledTick = now, LastValidTick = now, IsStaleValue = false, State = "Disponible" };
 				changed = true;
 			}
-			if (!values.TryGetValue("system.ram.load", out Reading? prevLoad) || prevLoad.Value != ramLoad)
+			else
 			{
-				values["system.ram.load"] = new Reading("system.ram.load", "RAM física usada", "Windows", "Load", "%", ramLoad);
+				values["system.ram.used"] = prevRam with { SampledTick = now, LastValidTick = now, IsStaleValue = false, State = "Disponible" };
+			}
+			if (!values.TryGetValue("system.ram.load", out Reading? prevLoad) || prevLoad.Value != ramLoad || prevLoad.IsStaleValue)
+			{
+				values["system.ram.load"] = new Reading("system.ram.load", "RAM física usada", "Windows", "Load", "%", ramLoad) { SampledTick = now, LastValidTick = now, IsStaleValue = false, State = "Disponible" };
 				changed = true;
+			}
+			else
+			{
+				values["system.ram.load"] = prevLoad with { SampledTick = now, LastValidTick = now, IsStaleValue = false, State = "Disponible" };
 			}
 		}
-		double uptimeH = Math.Round((double)Environment.TickCount64 / 3600000.0, 2);
-		if (!values.TryGetValue("system.uptime", out Reading? prevUp) || prevUp.Value != uptimeH)
+		double uptimeH = Math.Round((double)now / 3600000.0, 2);
+		if (!values.TryGetValue("system.uptime", out Reading? prevUp) || prevUp.Value != uptimeH || prevUp.IsStaleValue)
 		{
-			values["system.uptime"] = new Reading("system.uptime", "Tiempo de actividad", "Windows", "TimeSpan", "h", uptimeH);
+			values["system.uptime"] = new Reading("system.uptime", "Tiempo de actividad", "Windows", "TimeSpan", "h", uptimeH) { SampledTick = now, LastValidTick = now, IsStaleValue = false, State = "Disponible" };
 			changed = true;
 		}
+		else
+		{
+			values["system.uptime"] = prevUp with { SampledTick = now, LastValidTick = now, IsStaleValue = false, State = "Disponible" };
+		}
 		return changed;
+	}
+
+	private void ScheduleDiskReadAsync()
+	{
+		if (stop.IsCancellationRequested || Interlocked.CompareExchange(ref diskReadInFlight, 1, 0) != 0)
+		{
+			return;
+		}
+		Thread diskThread = new(() =>
+		{
+			try
+			{
+				if (!stop.IsCancellationRequested)
+				{
+					DiskRead();
+				}
+			}
+			finally
+			{
+				Volatile.Write(ref diskReadInFlight, 0);
+			}
+		})
+		{
+			Name = "NOVA-DiskRead",
+			IsBackground = true,
+			Priority = ThreadPriority.BelowNormal
+		};
+		diskThread.Start();
 	}
 
 	private void DiskRead()
 	{
 		DriveInfo[] drives = DriveInfo.GetDrives();
+		long now = Environment.TickCount64;
 		foreach (DriveInfo driveInfo in drives)
 		{
 			string text = "disk." + driveInfo.Name;
@@ -755,7 +924,9 @@ public sealed class Sensors : IDisposable
 					{
 						values[text] = new Reading(text, "Espacio utilizado " + driveInfo.Name, "Windows", "Load", "%", value)
 						{
-							SampledTick = Environment.TickCount64,
+							SampledTick = now,
+							LastValidTick = value.HasValue ? now : 0L,
+							IsStaleValue = false,
 							State = (value.HasValue ? "Disponible" : "N/D")
 						};
 					}
@@ -766,13 +937,16 @@ public sealed class Sensors : IDisposable
 				Store.Log(ex);
 				lock (sync)
 				{
-					if (values.TryGetValue(text, out Reading value2))
+					if (values.TryGetValue(text, out Reading? value2) && value2 != null)
 					{
-						values[text] = value2 with
+						if (value2.Value.HasValue && value2.LastValidTick > 0 && (now - value2.LastValidTick) <= HoldLimitMs(60000))
 						{
-							Value = null,
-							State = "N/D"
-						};
+							values[text] = value2 with { IsStaleValue = true, State = $"En caché ({Math.Max(1, value2.AgeSeconds(now))}s)" };
+						}
+						else
+						{
+							values[text] = value2 with { Value = null, IsStaleValue = false, State = "N/D" };
+						}
 					}
 				}
 			}
@@ -786,7 +960,9 @@ public sealed class Sensors : IDisposable
 		{
 			foreach (Reading r in readings)
 			{
-				Reading stamped = r with { SampledTick = now };
+				long validTick = r.Value.HasValue ? (r.LastValidTick > 0 ? r.LastValidTick : now) : r.LastValidTick;
+				long sampledTick = r.SampledTick > 0 ? r.SampledTick : now;
+				Reading stamped = r with { SampledTick = sampledTick, LastValidTick = validTick };
 				values[r.Id] = stamped;
 				if (stamped.Value.HasValue && chartDemand.Contains(r.Id))
 				{
@@ -813,17 +989,19 @@ public sealed class Sensors : IDisposable
 			return;
 		}
 		stop.Cancel();
+		stopEvent.Set();
 		Signal();
-		if (worker != null && !worker.Wait(8000))
+		if (workerThread != null && !workerThread.Join(8000))
 		{
 			Store.Log(new TimeoutException("El proveedor de sensores no terminó en 8 segundos."));
 			return;
 		}
-		if (worker == null)
+		if (workerThread == null)
 		{
 			presents.Dispose();
 		}
-		wake.Dispose();
+		wakeEvent.Dispose();
+		stopEvent.Dispose();
 		stop.Dispose();
 	}
 
