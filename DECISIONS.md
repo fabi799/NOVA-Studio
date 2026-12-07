@@ -162,3 +162,16 @@ Este documento registra las decisiones arquitectónicas y técnicas relevantes d
 - **Decisión adoptada:** Opción 2 (`EnsureHandle()` sin `Show()`), complementada con `EventWaitHandleAcl` en `App.CreateOpenSignalEvent` (para señalización entre instancias estándar/elevadas), limpieza de restos `HKCU\...\Run\NOVA Studio` en `installer/NOVA.Studio.iss`, y ampliación del sueño inactivo en `Device.cs` (`3000 ms → 30000 ms` en `Simulation || Suspended`).
 - **Justificación:** Elimina de raíz la superficie negra (Win32 `IsWindowVisible == false`, `Opacity == 1.0`, `RuntimeState.Visible == false`), ahorra memoria/CPU al no cargar `HomeView` hasta que el usuario abre la ventana y está verificado mediante prueba unitaria (`AppRuntimeTests`) y comprobación out-of-process (`--verify-hidden-startup`).
 - **Consecuencias y limitaciones:** El cierre desde bandeja/ventana cuando se arrancó oculto invoca `Application.Current.Shutdown()` explícitamente. Validado `[TEST]` y `[REAL]` out-of-process; la prueba tras reinicio físico del equipo se verificará al instalar `v5.0.0-rc.5`.
+
+---
+
+## ADR-013 — Desacoplar el sondeo de `LibreHardwareMonitorLib` cuando los sensores simulados están activos
+
+- **Fecha:** 2026-12-07
+- **Problema:** Durante el soak real de 60 minutos en modo simulación oculto, `MainWindow.ConfigureDemand()` mantenía todos los sensores del proyecto en `Runtime.Sensors.SetDemand(usedSensors, ...)`, haciendo que `LibreHardwareMonitorLib` siguiera invocando `IHardware.Update()` cada segundo en segundo plano pese a estar activos los sensores simulados (`Simulation.UseSimulatedSensors = true`), generando `~0,182 %` CPU innecesaria y riesgo de sobreescritura de lecturas simuladas.
+- **Alternativas consideradas:**
+  1. Dejar ambos orígenes activos en paralelo.
+  2. Pasar demanda vacía (`Array.Empty<string>()`, `includeAll: false`) a `Runtime.Sensors.SetDemand` mientras `Simulation.UseSimulatedSensors == true`, conservando `SetCharts(chartSensors)` y restaurando automáticamente la demanda real al desactivar la simulación.
+- **Decisión adoptada:** Opción 2 (`MainWindow.ConfigureDemand` con guarda `lastDemandSimSensors` + prueba de regresión `SimulatedSensorsKeepHardwareSensorDemandDormant`).
+- **Justificación:** Medido en soak real post-optimización (`scripts/run-final-resource-benchmark.ps1`): reduce la CPU en segundo plano con simulación de `0,182 %` a **`0,067 %`** (**−63,2 %**), reduce la CPU de Modo Gaming bajo carga 3D de `0,346 %` a **`0,209 %`** (**−39,6 %**) y elimina la competencia entre hardware real y simulador.
+- **Consecuencias y limitaciones:** Ninguna regresión; al desactivar sensores simulados o abrir `SensorsView` en modo real, la demanda hardware se reactiva inmediatamente.

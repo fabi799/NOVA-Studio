@@ -2,6 +2,11 @@
 
 Todos los cambios relevantes de este proyecto se documentan aquí siguiendo formato cronológico inverso.
 
+## [Unreleased] — 2026-12-07 (post-`v5.0.0-rc.5` en rama `develop`, bloqueado para `v5.0.0` estable por `HW-01`..`HW-08`)
+
+- **Optimización de demanda de sensores en simulación (`ADR-013`):** `MainWindow.ConfigureDemand()` ahora mantiene inactivo el sondeo hardware de `LibreHardwareMonitorLib` mientras `Simulation.UseSimulatedSensors == true`, reduciendo la CPU estacionaria en simulación de `0,182 %` a **`0,067 %`** (`−63,2 %`) y la CPU de Modo Gaming bajo carga 3D de `0,346 %` a **`0,209 %`** (`−39,6 %`).
+- **Benchmark final real de 11 escenarios (`scripts/run-final-resource-benchmark.ps1`):** arranque en frío/caliente sobre `NOVA.Studio.exe` (`Release x64` `asInvoker`), muestreo de CPU máx/p95 y RAM máx en `--profile-probe`, `nvidia-smi` (GPU/VRAM/ΔW), carga 3D RTX 5070 y soak post-optimización; suite MSTest ampliada a **`51/51` aprobadas**.
+
 ## [5.0.0-rc.5] — 2026-12-07 (rama `develop`)
 
 ### Correcciones críticas (`fix/v5-rc5-critical-bugs` + `fix/v5-rc5-black-window-and-perf`)

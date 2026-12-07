@@ -185,3 +185,38 @@ Ejecutada con `scripts/run-endurance.ps1 -Minutes 60 -SampleSeconds 30 -Isolated
 | **Global 60 min (120 muestras)** | **0,182 %** *(máx 0,570 %)* | **146,27 MiB** *(diente de sierra GC estable)* | 232,1 MiB | 18–29 | 764–795 | **72–72** | 70–73 | **0 B / 0 B** | 0,5 % · 30,3 W |
 
 > **Veredicto Soak 60 min:** **Sin fugas** de memoria (patrón GC diente de sierra acotado en `100–191 MiB`), **0 deriva GDI** (`72` constante las 120 muestras), handles e hilos a la baja (`774,6 → 770,9`, `20,0 → 18,6`) y **`0 B` de lecturas/escrituras en disco** durante toda la hora.
+
+---
+
+## Benchmark final de consumo real de recursos (11 escenarios + optimización `ConfigureDemand`, `2026-12-07`)
+
+Tras detectar en el soak de 60 min que `MainWindow.ConfigureDemand()` mantenía activo el sondeo de `LibreHardwareMonitorLib` mientras `Simulation.UseSimulatedSensors` estaba habilitado, se desacopló la demanda hardware durante simulación (`ADR-013`) y se midieron los **11 escenarios reales** directamente con el ejecutable **`NOVA.Studio.exe` (`Release x64`, manifiesto `asInvoker`, sin UAC)** mediante `scripts/run-final-resource-benchmark.ps1` (3 repeticiones por escenario + `nvidia-smi` en `i5-14600K` + `RTX 5070` + Windows 11 `26300`):
+
+### Arranque en frío vs caliente (`NOVA.Studio.exe` Release x64) `[REAL]`
+
+| Tipo de arranque | Frío (copia nueva) | Caliente (media 3 reps) | Estado |
+| --- | ---: | ---: | --- |
+| **Oculto (`--verify-hidden-startup`)** | **562,3 ms** | **469,0 ms** *(mín. 373,9 ms)* | `passed: true`, `IsWindowVisible=false` |
+| **Visible (`--profile-probe`)** | **565,8 ms** | **531,8 ms** *(−24,3 % vs `702,3 ms` rc.4)* | `[REAL]` |
+
+### Tabla consolidada de consumo real por escenario (11 escenarios, 3 repeticiones) `[REAL]`
+
+| # | Escenario | CPU media / máx (p95) | RAM Privada media / máx | RAM Física (WS) media / máx | GPU / VRAM | Disco R/W | Δ Potencia GPU | Alloc / GC |
+| ---: | --- | ---: | ---: | ---: | --- | ---: | ---: | --- |
+| 1 | **Minimizada en bandeja (reposo real)** | 0,056 % / 0,305 % *(0,305 %)* | 123,39 / 127,42 MiB *(ext. 100,25 / 104,25)* | 219,44 / 223,31 MiB *(ext. 183,06)* | 0,4 % · 1238 MiB | 0 B / 0 B | +0,03 W | 12,5 KiB/s · `0/0/0` |
+| 2 | **Abierta sin interacción (Inicio)** | 0,381 % *(ext.)* / 0,883 % *(0,764 %)* | 93,27 / 95,22 MiB *(ext. 100,53)* | 174,97 / 177,42 MiB *(ext. 183,29)* | 0,4 % · 1239 MiB | 0 B / 0 B | −0,01 W | 112,7 KiB/s · `0/0/0` |
+| 3 | **Monitorización sensores hardware activa (`SensorsView`)** | 3,620 % / 5,269 % *(5,146 %)* | 126,55 / 131,30 MiB | 220,73 / 227,06 MiB | — | 0 B / 0 B | — | 15,5 MiB/s · `6/3/1,3` *(LHM total)* |
+| 4 | **Sensores activos en segundo plano (`[SIM]`)** | **0,041 %** / 0,308 % *(0,205 %)* | 120,82 / 123,30 MiB | 215,80 / 217,18 MiB | — | 0 B / 0 B | — | 15,8 KiB/s · `0/0/0` |
+| 5 | **Editor con proyecto sencillo (4 capas)** | 0,273 % / 1,070 % *(0,661 %)* | 125,34 / 128,02 MiB | 222,92 / 225,02 MiB | — | 0 B / 0 B | — | 57,2 KiB/s · `0/0/0` |
+| 6 | **Editor con proyecto complejo (plantilla avanzada)** | **0,137 %** / 0,460 % *(0,357 %)* | 126,26 / 129,88 MiB | 224,50 / 228,49 MiB | — | 0 B / 0 B | — | 109,5 KiB/s · `0/0/0` |
+| 7 | **Renderizado de GIF e imágenes animadas** | 0,271 % / 0,764 % *(0,712 %)* | 130,62 / 133,01 MiB | 229,40 / 231,80 MiB | — | 0 B / 0 B | — | 68,5 KiB/s · `0/0/0` |
+| 8 | **Modo Ultraeficiente (`[SIM]` post-opt)** | **0,249 %** / 0,693 % *(0,618 %)* | 98,38 / 104,67 MiB | 180,83 / 187,77 MiB | 0,8 % · 1251 MiB | 0 B / 0 B | +0,08 W | `−25,9 %` CPU vs pre-opt |
+| 9 | **Modo Equilibrado (`[SIM]` post-opt)** | **0,290 %** / 0,753 % *(0,630 %)* | 98,80 / 104,98 MiB | 181,14 / 188,07 MiB | 0,7 % · 1251 MiB | 0 B / 0 B | −0,08 W | `−29,3 %` CPU vs pre-opt |
+| 10 | **Modo Gaming (`[SIM]` post-opt)** | **0,239 %** / 0,590 % *(0,550 %)* | 98,82 / 105,44 MiB | 181,21 / 188,39 MiB | 0,5 % · 1241 MiB | 0 B / 0 B | +0,02 W | `−42,7 %` CPU vs pre-opt |
+| 11 | **Modo Rendimiento visual (`[SIM]` post-opt)** | **0,251 %** / 0,621 % *(0,562 %)* | 98,37 / 104,66 MiB | 180,83 / 187,77 MiB | 0,5 % · 1240 MiB | 0 B / 0 B | −0,02 W | `−48,2 %` CPU vs pre-opt |
+| 12 | **Bajo carga gráfica 3D intensiva (RTX 5070)** | **0,209 %** *(NOVA)* | 101,4 MiB | 184,9 MiB | 7,9 % · 1315 MiB | 0 B / 0 B | **+0,01 W** *(34,51 vs 34,50 W)* | **612,1 vs 614,5 FPS (−0,39 %)** · `0,0` stutters |
+
+### Verificación Soak 10 min post-optimización (`soak_post_opt.csv`, 40 muestras) `[REAL]`
+
+- **CPU media en régimen estacionario:** **`0,067 %`** (máx. `0,109 %`) frente a `0,182 %` en el soak previo (**−63,2 % CPU**).
+- **Recursos Win32 / Disco:** `GDI = 72–72` (0 deriva), handles `764–797`, hilos `18–31`, **`0 B` leídos / `0 B` escritos**, sin fugas.

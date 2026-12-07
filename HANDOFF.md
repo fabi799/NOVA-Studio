@@ -1,11 +1,12 @@
 # HANDOFF.md — Traspaso entre sesiones, equipos y agentes
 
-- **Última actualización:** 2026-12-07 (validación integral, soak 60 min y preparación de publicación `v5.0.0-rc.5`)
-- **Entorno de esta sesión:** Windows 11 (`10.0.26300.0` x64), Intel Core i5-14600K (20 hilos), NVIDIA GeForce RTX 5070 (12 227 MiB VRAM, driver `621.47`), 31,70 GiB RAM, `.NET SDK 10.0.404` (`Microsoft.NETCore.App 10.0.15`).
+- **Última actualización:** 2026-12-07 (benchmark final 11 escenarios + optimización `ADR-013` en `develop`; `v5.0.0` estable retenida por bloqueo físico `HW-01`..`HW-08`)
+- **Entorno de esta sesión:** Windows 11 (`10.0.26300.0` x64), Intel Core i5-14600K (20 hilos), NVIDIA GeForce RTX 5070 (12 227 MiB VRAM, driver `621.47`), 31,70 GiB RAM, `.NET SDK 10.0.404` (`Microsoft.NETCore.App 10.0.15`), consola sin elevación (`SHELL_ELEVATED=False`), instancia instalada `NOVA.Studio.exe 5.0.0-rc.5` activa (`PID 26388`, `VisibleWin32Windows=0`, ocupando `COM3`).
 - **Repositorio privado (fuente):** `https://github.com/fabi799/NOVA-Studio`
 - **Repositorio público (binarios/actualizaciones sin token):** `https://github.com/fabi799/NOVA-Studio-Releases`
-- **Rama activa:** `develop` (`fix/v5-rc5-black-window-and-perf` fusionada vía `--no-ff`).
-- **Rama `main`:** preservada intacta en `b6b25c8` (`v4.0.0-baseline`) — **no fusionar** hasta completar validación física (`HW-01`..`HW-08`).
+- **Rama activa:** `develop` (incluye optimización `ADR-013` y benchmark final de 11 escenarios).
+- **Última pre-release publicada:** `v5.0.0-rc.5` (en `NOVA-Studio` y `NOVA-Studio-Releases`).
+- **Rama `main`:** preservada intacta en `b6b25c8` (`v4.0.0-baseline`) — **NO fusionada ni etiquetada `v5.0.0`** hasta completar `HW-01`..`HW-08` en sesión elevada con acceso exclusivo a `COM3`.
 
 ---
 
