@@ -32,10 +32,12 @@ public partial class MainWindow : Window
     private SettingsView? settingsView;
     private DiagnosticsView? diagnosticsView;
 
+    private readonly bool startedHidden;
     private TrayController? tray;
     private Device? virtualDevice;
     private EventWaitHandle? openSignal;
     private RegisteredWaitHandle? openRegistration;
+    private bool hwndHookAttached;
     private bool closing;
     private bool resourcesReleased;
     private bool intensiveDiagnostics;
@@ -61,8 +63,13 @@ public partial class MainWindow : Window
     private long lastFrameTick;
     private RenderTargetBitmap? lastRenderedFrame;
 
-    public MainWindow()
+    public MainWindow() : this(startHidden: false)
     {
+    }
+
+    public MainWindow(bool startHidden)
+    {
+        startedHidden = startHidden;
         Runtime = new AppRuntime();
         InitializeComponent();
 
@@ -77,16 +84,70 @@ public partial class MainWindow : Window
         SyncShellFromRuntime();
 
         Shell.SectionChanged += OnSectionChanged;
-        OnSectionChanged(Shell.ActiveSection);
+        if (startHidden)
+        {
+            ShowInTaskbar = false;
+            Opacity = 1.0;
+            RuntimeState.Visible = false;
+            ConfigureDemand();
+        }
+        else
+        {
+            OnSectionChanged(Shell.ActiveSection);
+        }
         Runtime.Renderer.ImageReady += OnRendererImageReady;
 
         InitSystemIntegration();
         EnvironmentPolicy.Priority();
 
-        tickTimer.Interval = TimeSpan.FromMilliseconds(500);
+        tickTimer.Interval = TimeSpan.FromMilliseconds(startHidden ? FrameScheduler.IdleHiddenTickMs : 500);
         tickTimer.Tick += OnTick;
         tickTimer.Start();
-        ForceRenderNow();
+        if (!startHidden)
+        {
+            ForceRenderNow();
+        }
+    }
+
+    /// <summary>
+    /// Creates the Win32 HWND without calling Show() so InstanceSignal and WM_DEVICECHANGE hooks work
+    /// while IsWindowVisible(hwnd) remains false (zero black window, zero flash).
+    /// </summary>
+    public nint PrepareHiddenStartup()
+    {
+        ShowInTaskbar = false;
+        Opacity = 1.0;
+        RuntimeState.Visible = false;
+        nint hwnd = new WindowInteropHelper(this).EnsureHandle();
+        AttachHwndHookIfNeeded(hwnd);
+        return hwnd;
+    }
+
+    private void AttachHwndHookIfNeeded(nint hwnd)
+    {
+        if (hwndHookAttached || hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+        if (HwndSource.FromHwnd(hwnd) is HwndSource source)
+        {
+            hwndHookAttached = true;
+            InstanceSignal.Allow(source.Handle);
+            source.AddHook((nint h, int msg, nint w, nint l, ref bool handled) =>
+            {
+                if (msg == (int)InstanceSignal.Message)
+                {
+                    RestoreWindow();
+                    handled = true;
+                }
+                else if (msg == 537)
+                {
+                    Runtime.Device.Reconnect();
+                    invalidateFrame = true;
+                }
+                return IntPtr.Zero;
+            });
+        }
     }
 
     private static void EnsureDefaultTemplatesSaved()
@@ -261,7 +322,7 @@ public partial class MainWindow : Window
 
     private void InitSystemIntegration()
     {
-        openSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\NOVA-Studio-Open" + RuntimeState.InstanceSuffix);
+        openSignal = App.CreateOpenSignalEvent("Local\\NOVA-Studio-Open" + RuntimeState.InstanceSuffix);
         openRegistration = ThreadPool.RegisterWaitForSingleObject(
             openSignal,
             (_, _) => Dispatcher.BeginInvoke(RestoreWindow),
@@ -276,21 +337,7 @@ public partial class MainWindow : Window
         {
             if (PresentationSource.FromVisual(this) is HwndSource source)
             {
-                InstanceSignal.Allow(source.Handle);
-                source.AddHook((nint h, int msg, nint w, nint l, ref bool handled) =>
-                {
-                    if (msg == (int)InstanceSignal.Message)
-                    {
-                        RestoreWindow();
-                        handled = true;
-                    }
-                    else if (msg == 537)
-                    {
-                        Runtime.Device.Reconnect();
-                        invalidateFrame = true;
-                    }
-                    return IntPtr.Zero;
-                });
+                AttachHwndHookIfNeeded(source.Handle);
             }
         };
 
@@ -646,11 +693,17 @@ public partial class MainWindow : Window
     private void RestoreWindow()
     {
         if (closing || resourcesReleased) return;
+        if (ViewHost.Content == null)
+        {
+            OnSectionChanged(Shell.ActiveSection);
+        }
         Opacity = 1.0;
         ShowInTaskbar = true;
         Show();
         WindowState = WindowState.Normal;
         Activate();
+        demandDirty = true;
+        ForceRenderNow();
     }
 
     private async void OnWindowClosing(object? sender, CancelEventArgs e)
@@ -713,6 +766,65 @@ public partial class MainWindow : Window
         {
             tray?.Dispose();
             resourcesReleased = true;
+            Close();
+            if (Application.Current != null && (startedHidden || Application.Current.ShutdownMode == ShutdownMode.OnExplicitShutdown))
+            {
+                Application.Current.Shutdown();
+            }
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(nint hWnd);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetGuiResources(nint hProcess, uint uiFlags);
+
+    public async Task RunHiddenStartupVerificationAsync(string outputJsonPath, double hiddenStartupMs)
+    {
+        try
+        {
+            await Task.Delay(1500);
+            nint hwnd = new WindowInteropHelper(this).Handle;
+            bool win32VisibleWhileHidden = hwnd != IntPtr.Zero && IsWindowVisible(hwnd);
+            bool wpfVisibleWhileHidden = IsVisible;
+            double opacityWhileHidden = Opacity;
+            bool runtimeVisibleWhileHidden = RuntimeState.Visible;
+            bool viewDeferredWhileHidden = ViewHost.Content == null;
+            bool hookAttached = hwndHookAttached;
+
+            RestoreWindow();
+            await Task.Delay(250);
+            bool win32VisibleAfterRestore = hwnd != IntPtr.Zero && IsWindowVisible(hwnd);
+            bool wpfVisibleAfterRestore = IsVisible;
+            double opacityAfterRestore = Opacity;
+            bool viewLoadedAfterRestore = ViewHost.Content != null;
+
+            var report = new Dictionary<string, object>
+            {
+                ["timestampUtc"] = DateTime.UtcNow.ToString("O"),
+                ["hiddenStartupMs"] = Math.Round(hiddenStartupMs, 1),
+                ["hwndCreated"] = hwnd != IntPtr.Zero,
+                ["hwndHookAttached"] = hookAttached,
+                ["hiddenWin32IsWindowVisible"] = win32VisibleWhileHidden,
+                ["hiddenWpfIsVisible"] = wpfVisibleWhileHidden,
+                ["hiddenOpacity"] = opacityWhileHidden,
+                ["hiddenRuntimeStateVisible"] = runtimeVisibleWhileHidden,
+                ["hiddenViewDeferred"] = viewDeferredWhileHidden,
+                ["restoredWin32IsWindowVisible"] = win32VisibleAfterRestore,
+                ["restoredWpfIsVisible"] = wpfVisibleAfterRestore,
+                ["restoredOpacity"] = opacityAfterRestore,
+                ["restoredViewLoaded"] = viewLoadedAfterRestore,
+                ["passed"] = (hwnd != IntPtr.Zero) && hookAttached && !win32VisibleWhileHidden && !wpfVisibleWhileHidden && Math.Abs(opacityWhileHidden - 1.0) < 0.001 && !runtimeVisibleWhileHidden && viewDeferredWhileHidden && win32VisibleAfterRestore && wpfVisibleAfterRestore && viewLoadedAfterRestore
+            };
+
+            string? dir = Path.GetDirectoryName(outputJsonPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            File.WriteAllText(outputJsonPath, System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
+        finally
+        {
+            closing = true;
             Close();
         }
     }
@@ -838,6 +950,11 @@ public partial class MainWindow : Window
         double cpuPct = (cpu1 - cpu0).TotalSeconds / (secs * Environment.ProcessorCount) * 100.0;
         double privMiB = proc.PrivateMemorySize64 / (1024.0 * 1024.0);
         double wsMiB = proc.WorkingSet64 / (1024.0 * 1024.0);
+        double committedMiB = proc.PagedMemorySize64 / (1024.0 * 1024.0);
+        uint gdiObjects = GetGuiResources(proc.Handle, 0u);
+        uint userObjects = GetGuiResources(proc.Handle, 1u);
+        long readBytes = (long)(io1.ReadTransferCount - io0.ReadTransferCount);
+        long readOps = (long)(io1.ReadOperationCount - io0.ReadOperationCount);
         long writeBytes = (long)(io1.WriteTransferCount - io0.WriteTransferCount);
         long writeOps = (long)(io1.WriteOperationCount - io0.WriteOperationCount);
         double allocKiBPerSec = (alloc1 - alloc0) / 1024.0 / secs;
@@ -847,7 +964,13 @@ public partial class MainWindow : Window
             ["cpuPct"] = Math.Round(cpuPct, 3),
             ["privateMiB"] = Math.Round(privMiB, 2),
             ["workingSetMiB"] = Math.Round(wsMiB, 2),
+            ["committedMiB"] = Math.Round(committedMiB, 2),
             ["threads"] = proc.Threads.Count,
+            ["handles"] = proc.HandleCount,
+            ["gdiObjects"] = gdiObjects,
+            ["userObjects"] = userObjects,
+            ["diskReadBytes"] = readBytes,
+            ["diskReadOps"] = readOps,
             ["diskWriteBytes"] = writeBytes,
             ["diskWriteOps"] = writeOps,
             ["allocKiBPerSec"] = Math.Round(allocKiBPerSec, 2),
@@ -896,6 +1019,44 @@ public partial class MainWindow : Window
             editorView?.BindProject();
             ForceRenderNow();
             report["complexVisible"] = await MeasurePhaseAsync(settleMs: 1500, durationMs: 5000);
+
+            // Phase 5: Animated GIF background + Editor
+            AnimatedBackground.Create();
+            Runtime.Project = new Project
+            {
+                Name = "NOVA Probe GIF",
+                Background = "#0D1017",
+                BackgroundAsset = AnimatedBackground.Name,
+                Layers = [new Layer { Name = "CPU", Kind = "Sensor", Sensor = "cpu.load", Unit = "%", X = 20, Y = 20, Width = 140, Height = 36 }]
+            };
+            editorView?.BindProject();
+            ForceRenderNow();
+            report["animatedGifVisible"] = await MeasurePhaseAsync(settleMs: 800, durationMs: 3000);
+
+            // Phase 6: Library view open + rapid project switches + hide/show window cycles
+            Shell.ActiveSection = NavSection.Library;
+            libraryView?.RefreshLibrary();
+            report["libraryView"] = await MeasurePhaseAsync(settleMs: 500, durationMs: 2500);
+
+            Stopwatch swSwitch = Stopwatch.StartNew();
+            Project[] tpls = Templates.All().ToArray();
+            for (int i = 0; i < 6; i++)
+            {
+                OpenProjectObject(Store.Clone(tpls[i % tpls.Length]), "");
+            }
+            swSwitch.Stop();
+            report["projectSwitch6xMs"] = Math.Round(swSwitch.Elapsed.TotalMilliseconds, 1);
+
+            Stopwatch swHideShow = Stopwatch.StartNew();
+            for (int i = 0; i < 5; i++)
+            {
+                Hide();
+                await Task.Delay(80);
+                RestoreWindow();
+                await Task.Delay(80);
+            }
+            swHideShow.Stop();
+            report["hideShow5xMs"] = Math.Round(swHideShow.Elapsed.TotalMilliseconds, 1);
 
             string? dir = Path.GetDirectoryName(outputJsonPath);
             if (!string.IsNullOrEmpty(dir))

@@ -3,8 +3,8 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Threading;
 using System.Windows;
 using System.Windows.Forms;
@@ -24,25 +24,64 @@ public static class App
 		{
 			NativeLoader.Secure();
 			System.Windows.Forms.Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
-			int shotIdx = Array.IndexOf(args, "--audit-screenshots");
-			string? screenshotDir = (shotIdx >= 0 && shotIdx + 1 < args.Length) ? args[shotIdx + 1] : null;
-			int probeIdx = Array.IndexOf(args, "--profile-probe");
-			string? probeOutPath = (probeIdx >= 0 && probeIdx + 1 < args.Length) ? args[probeIdx + 1] : null;
-			int projIdx = Array.IndexOf(args, "--probe-project");
-			string? probeProjectPath = (projIdx >= 0 && projIdx + 1 < args.Length) ? args[projIdx + 1] : null;
-			if (!string.IsNullOrEmpty(screenshotDir) || !string.IsNullOrEmpty(probeOutPath))
+
+			string? screenshotDir = ReadArgValue(args, "--audit-screenshots");
+			string? probeOutPath = ReadArgValue(args, "--profile-probe");
+			string? probeProjectPath = ReadArgValue(args, "--probe-project");
+			string? verifyHiddenPath = ReadArgValue(args, "--verify-hidden-startup");
+			string? isolatedInstance = ReadArgValue(args, "--isolated-instance");
+			string? profileOverride = ReadArgValue(args, "--profile-override");
+			bool forceSim = args.Contains("--force-simulation");
+
+			bool isDiagnosticMode = !string.IsNullOrEmpty(screenshotDir)
+				|| !string.IsNullOrEmpty(probeOutPath)
+				|| !string.IsNullOrEmpty(verifyHiddenPath);
+
+			string instanceSuffix = "";
+			if (!string.IsNullOrEmpty(isolatedInstance))
 			{
-				Store.Root = Path.Combine(Path.GetTempPath(), "nova_probe_" + Guid.NewGuid().ToString("N")[..8]);
+				string safeId = string.Concat(isolatedInstance.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_'));
+				if (string.IsNullOrEmpty(safeId)) safeId = Guid.NewGuid().ToString("N")[..8];
+				instanceSuffix = "-iso-" + safeId;
+				Store.Root = Path.Combine(Path.GetTempPath(), "nova_iso_" + safeId);
 				RuntimeState.Testing = true;
 			}
+			else if (isDiagnosticMode)
+			{
+				string token = Guid.NewGuid().ToString("N")[..8];
+				instanceSuffix = "-probe-" + token;
+				Store.Root = Path.Combine(Path.GetTempPath(), "nova_probe_" + token);
+				RuntimeState.Testing = true;
+			}
+
 			Directory.SetCurrentDirectory(AppContext.BaseDirectory);
 			Store.Init();
 			if (args.Contains("--install-config"))
 			{
 				return Deployment.Configure(args);
 			}
+
 			RuntimeState.Options = Configuration.Performance();
+			if (!string.IsNullOrEmpty(verifyHiddenPath))
+			{
+				RuntimeState.Options.StartHidden = true;
+				RuntimeState.Options.SoftwareRender = true;
+			}
+			if (!string.IsNullOrEmpty(profileOverride))
+			{
+				if (string.Equals(profileOverride, "Gaming", StringComparison.OrdinalIgnoreCase))
+				{
+					RuntimeState.Options.ApplyPreset("Equilibrado");
+					RuntimeState.Options.ManualGaming = true;
+					RuntimeState.Gaming = true;
+				}
+				else
+				{
+					RuntimeState.Options.ApplyPreset(profileOverride);
+				}
+			}
 			RuntimeState.PublishOptions();
+
 			if (args.Contains("--register-task"))
 			{
 				return Startup.Scheduled(enable: true);
@@ -51,9 +90,10 @@ public static class App
 			{
 				return Startup.Scheduled(enable: false);
 			}
-			string text = (RuntimeState.InstanceSuffix = "");
+
+			RuntimeState.InstanceSuffix = instanceSuffix;
 			bool createdNew;
-			using Mutex mutex = new Mutex(initiallyOwned: true, "Local\\NOVA-Studio-Desktop" + text, out createdNew);
+			using Mutex mutex = new Mutex(initiallyOwned: true, "Local\\NOVA-Studio-Desktop" + instanceSuffix, out createdNew);
 			if (!createdNew)
 			{
 				if (!args.Contains("--elevated-restart"))
@@ -62,8 +102,8 @@ public static class App
 					{
 						try
 						{
-							using EventWaitHandle eventWaitHandle = EventWaitHandle.OpenExisting("Local\\NOVA-Studio-Open" + text);
-							eventWaitHandle.Set();
+							using EventWaitHandle existingSignal = EventWaitHandle.OpenExisting("Local\\NOVA-Studio-Open" + instanceSuffix);
+							existingSignal.Set();
 						}
 						catch (WaitHandleCannotBeOpenedException e)
 						{
@@ -90,12 +130,13 @@ public static class App
 					Store.Log(e3);
 				}
 			}
-			RuntimeState.InstanceSuffix = text;
-			using EventWaitHandle eventWaitHandle2 = new EventWaitHandle(initialState: false, EventResetMode.AutoReset, "Local\\NOVA-Studio-Open" + text);
-			if (LaunchPolicy.IsStartup(args))
+
+			using EventWaitHandle openEvent = CreateOpenSignalEvent("Local\\NOVA-Studio-Open" + instanceSuffix);
+			if (LaunchPolicy.IsStartup(args) && string.IsNullOrEmpty(verifyHiddenPath))
 			{
-				RuntimeState.ShowAtLaunch = eventWaitHandle2.WaitOne(RuntimeState.Options.StartupDelay * 1000);
+				RuntimeState.ShowAtLaunch = openEvent.WaitOne(RuntimeState.Options.StartupDelay * 1000);
 			}
+
 			System.Windows.Application application = new System.Windows.Application
 			{
 				ShutdownMode = ShutdownMode.OnMainWindowClose
@@ -110,12 +151,25 @@ public static class App
 				}
 				e4.Handled = true;
 			};
+
 			if (args.Contains("--default-renderer"))
 			{
 				RuntimeState.Options.SoftwareRender = false;
 			}
 			RenderOptions.ProcessRenderMode = (RuntimeState.Options.SoftwareRender ? RenderMode.SoftwareOnly : RenderMode.Default);
-			MainWindow window = new MainWindow();
+
+			bool startHidden = string.IsNullOrEmpty(screenshotDir)
+				&& string.IsNullOrEmpty(probeOutPath)
+				&& ((!RuntimeState.ShowAtLaunch && LaunchPolicy.Hidden(args, RuntimeState.Options.StartHidden))
+					|| !string.IsNullOrEmpty(verifyHiddenPath));
+
+			MainWindow window = new MainWindow(startHidden);
+			if (forceSim)
+			{
+				window.Runtime.Preferences.Simulation = true;
+				window.Simulation.UseSimulatedSensors = true;
+			}
+
 			if (!string.IsNullOrEmpty(screenshotDir))
 			{
 				window.Loaded += async (_, _) => await window.RunVisualAuditAsync(screenshotDir);
@@ -128,13 +182,28 @@ public static class App
 					await window.RunProfileProbeAsync(probeOutPath, startupMs, probeProjectPath);
 				};
 			}
-			else if (!RuntimeState.ShowAtLaunch && LaunchPolicy.Hidden(args, RuntimeState.Options.StartHidden))
-			{
-				window.ShowInTaskbar = false;
-				window.Opacity = 0.0;
-			}
+
 			try
 			{
+				if (startHidden)
+				{
+					// Structural fix (P0-08): NEVER call window.Show() or set Opacity = 0.0 on a non-layered WPF window.
+					// Creating the Win32 HWND via EnsureHandle() registers InstanceSignal + WM_DEVICECHANGE while keeping IsWindowVisible == false.
+					application.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+					application.MainWindow = window;
+					window.PrepareHiddenStartup();
+
+					if (!string.IsNullOrEmpty(verifyHiddenPath))
+					{
+						double hiddenStartupMs = startupSw.Elapsed.TotalMilliseconds;
+						window.Dispatcher.BeginInvoke(
+							DispatcherPriority.Background,
+							new Action(async () => await window.RunHiddenStartupVerificationAsync(verifyHiddenPath, hiddenStartupMs)));
+					}
+
+					return application.Run();
+				}
+
 				return application.Run(window);
 			}
 			finally
@@ -155,5 +224,41 @@ public static class App
 			}
 			return 1;
 		}
+	}
+
+	private static string? ReadArgValue(string[] args, string flag)
+	{
+		int idx = Array.IndexOf(args, flag);
+		return (idx >= 0 && idx + 1 < args.Length) ? args[idx + 1] : null;
+	}
+
+	internal static EventWaitHandle CreateOpenSignalEvent(string name)
+	{
+		try
+		{
+			if (Startup.Elevated)
+			{
+				using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+				if (identity.User != null)
+				{
+					EventWaitHandleSecurity sec = new();
+					sec.AddAccessRule(new EventWaitHandleAccessRule(
+						identity.User,
+						EventWaitHandleRights.Modify | EventWaitHandleRights.Synchronize,
+						AccessControlType.Allow));
+					return EventWaitHandleAcl.Create(
+						initialState: false,
+						mode: EventResetMode.AutoReset,
+						name: name,
+						createdNew: out _,
+						eventSecurity: sec);
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			Store.Log(ex);
+		}
+		return new EventWaitHandle(initialState: false, EventResetMode.AutoReset, name);
 	}
 }

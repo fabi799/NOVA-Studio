@@ -158,7 +158,7 @@ public sealed class Device : IDisposable
 					previous = null;
 					backoff = 1;
 					Status = (Settings.Simulation ? "Simulación · sin envío USB" : "Suspendido");
-					await wake.WaitAsync(3000, stop.Token);
+					await wake.WaitAsync(30000, stop.Token);
 					continue;
 				}
 				if (serial != null)

@@ -164,4 +164,66 @@ public sealed class AppRuntimeTests
             TestHelpers.CleanupRoot(root);
         }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(nint hWnd);
+
+    [TestMethod]
+    public void HiddenStartupCreatesHwndWithoutShowingWindowOrBlackSurface()
+    {
+        string root = TestHelpers.CreateIsolatedRoot("nova_hid_");
+        try
+        {
+            RuntimeState.Testing = true;
+            RuntimeState.InstanceSuffix = "-test-hid-" + Guid.NewGuid().ToString("N")[..6];
+            RuntimeState.Options.StartHidden = true;
+            RuntimeState.Options.SoftwareRender = true;
+
+            TestHelpers.RunSta(() =>
+            {
+                System.Windows.Application app = System.Windows.Application.Current
+                    ?? new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+                ThemeManager.Initialize(app, light: false);
+
+                MainWindow win = new(startHidden: true);
+                try
+                {
+                    nint hwnd = win.PrepareHiddenStartup();
+                    Assert.AreNotEqual(IntPtr.Zero, hwnd, "Hidden startup must create Win32 HWND for InstanceSignal and WM_DEVICECHANGE.");
+                    Assert.IsFalse(IsWindowVisible(hwnd), "Win32 IsWindowVisible must be false during hidden startup (no black window!).");
+                    Assert.IsFalse(win.IsVisible, "WPF Window.IsVisible must be false during hidden startup.");
+                    Assert.AreEqual(1.0, win.Opacity, 0.001, "Window opacity must remain 1.0 (never use Opacity=0.0 hack on non-layered window).");
+                    Assert.IsFalse(RuntimeState.Visible, "RuntimeState.Visible must be false when started hidden.");
+                    Assert.IsNull(win.ViewHost.Content, "HomeView should stay deferred until the user actually opens the window.");
+                }
+                finally
+                {
+                    win.Runtime.Dispose();
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            RuntimeState.InstanceSuffix = "";
+            RuntimeState.Testing = false;
+            TestHelpers.CleanupRoot(root);
+        }
+    }
+
+    [TestMethod]
+    public void LaunchPolicyAndOpenSignalEventSupportHiddenStartupAndSingleInstance()
+    {
+        Assert.IsTrue(LaunchPolicy.Hidden(["--startup"], requested: true));
+        Assert.IsFalse(LaunchPolicy.Hidden(["--startup"], requested: false));
+        Assert.IsFalse(LaunchPolicy.Hidden(Array.Empty<string>(), requested: true));
+        Assert.IsFalse(LaunchPolicy.RevealExisting(["--startup"]));
+        Assert.IsTrue(LaunchPolicy.RevealExisting(Array.Empty<string>()));
+
+        string evName = "Local\\NOVA-Studio-TestSignal-" + Guid.NewGuid().ToString("N")[..8];
+        using System.Threading.EventWaitHandle ev = App.CreateOpenSignalEvent(evName);
+        using System.Threading.EventWaitHandle opened = System.Threading.EventWaitHandle.OpenExisting(evName);
+        Assert.IsTrue(opened.Set());
+        Assert.IsTrue(ev.WaitOne(500));
+    }
 }
