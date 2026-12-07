@@ -47,7 +47,7 @@ public sealed class AppRuntime : IAsyncDisposable, IDisposable
             Sensors.Start(Preferences.Motherboard);
         }
 
-        Renderer = new Renderer();
+        Renderer = new Renderer { AsyncGifLoading = true };
         History = new History();
         Device = new Device(Preferences, portFactory, portDetector);
     }

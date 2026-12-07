@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -49,7 +50,9 @@ public sealed class Renderer
 	private int bgWidth;
 	private int bgHeight;
 
-	private readonly Dictionary<string, long> failedImages = new Dictionary<string, long>();
+	private readonly ConcurrentDictionary<string, long> failedImages = new(StringComparer.OrdinalIgnoreCase);
+
+	private readonly List<double> chartScratch = new(128);
 
 	private static readonly Dictionary<string, Brush> brushCache = new Dictionary<string, Brush>();
 
@@ -61,32 +64,38 @@ public sealed class Renderer
 
 	private static Typeface GetTypeface(string fontFamily)
 	{
-		if (!typefaceCache.TryGetValue(fontFamily, out Typeface? tf))
+		lock (typefaceCache)
 		{
-			tf = new Typeface(fontFamily);
-			if (typefaceCache.Count > 128)
+			if (!typefaceCache.TryGetValue(fontFamily, out Typeface? tf))
 			{
-				typefaceCache.Clear();
+				tf = new Typeface(fontFamily);
+				if (typefaceCache.Count > 128)
+				{
+					typefaceCache.Clear();
+				}
+				typefaceCache[fontFamily] = tf;
 			}
-			typefaceCache[fontFamily] = tf;
+			return tf;
 		}
-		return tf;
 	}
 
 	private static RectangleGeometry GetClipRect(double w, double h)
 	{
 		(double, double) key = (w, h);
-		if (!clipCache.TryGetValue(key, out RectangleGeometry? geo))
+		lock (clipCache)
 		{
-			geo = new RectangleGeometry(new Rect(0.0, 0.0, w, h));
-			geo.Freeze();
-			if (clipCache.Count > 256)
+			if (!clipCache.TryGetValue(key, out RectangleGeometry? geo))
 			{
-				clipCache.Clear();
+				geo = new RectangleGeometry(new Rect(0.0, 0.0, w, h));
+				geo.Freeze();
+				if (clipCache.Count > 256)
+				{
+					clipCache.Clear();
+				}
+				clipCache[key] = geo;
 			}
-			clipCache[key] = geo;
+			return geo;
 		}
-		return geo;
 	}
 
 	public bool AsyncGifLoading { get; set; }
@@ -102,10 +111,17 @@ public sealed class Renderer
 	{
 		double w = Math.Max(0.0, Math.Round(width, 2));
 		(string, double) key = (color, w);
-		if (!penCache.TryGetValue(key, out Pen? p))
+		lock (penCache)
 		{
-			p = new Pen(Brush(color), w);
-			p.Freeze();
+			if (penCache.TryGetValue(key, out Pen? existing))
+			{
+				return existing;
+			}
+		}
+		Pen p = new Pen(Brush(color), w);
+		p.Freeze();
+		lock (penCache)
+		{
 			if (penCache.Count > 512)
 			{
 				penCache.Clear();
@@ -132,83 +148,117 @@ public sealed class Renderer
 
 	public int StaticLayerCacheCount => staticLayers.Count;
 
-	public int VisualInterval(Project p)
+	private static int SelectGifFrameIndex(Frames frames)
 	{
-		int num = 60000;
-		foreach (string item in Store.References(p))
+		if (frames.Images.Length <= 1 || frames.Total <= 0)
 		{
-			if (item.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+			return 0;
+		}
+		long elapsed = Environment.TickCount64 % frames.Total;
+		int idx = 0;
+		while (idx < frames.Delays.Length - 1 && elapsed >= frames.Delays[idx])
+		{
+			elapsed -= frames.Delays[idx++];
+		}
+		return idx;
+	}
+
+	private void ConsiderGifInterval(string asset, ref int minInterval)
+	{
+		if (string.IsNullOrEmpty(asset) || !asset.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+		{
+			return;
+		}
+		Image(asset);
+		if (images.TryGet(asset, out Frames? value) && value != null)
+		{
+			for (int i = 0; i < value.Delays.Length; i++)
 			{
-				Image(item);
-				if (images.TryGet(item, out Frames? value) && value != null)
+				if (value.Delays[i] < minInterval)
 				{
-					num = Math.Min(num, value.Delays.Min());
+					minInterval = value.Delays[i];
 				}
 			}
 		}
-		foreach (Layer layer in p.Layers)
+	}
+
+	public int VisualInterval(Project p)
+	{
+		int num = 60000;
+		ConsiderGifInterval(p.BackgroundAsset, ref num);
+		List<Layer> layers = p.Layers;
+		for (int i = 0; i < layers.Count; i++)
 		{
-			if (layer.Visible)
+			Layer layer = layers[i];
+			if (!layer.Visible)
 			{
-				if (layer.Kind == "Analog")
+				continue;
+			}
+			if (layer.Kind == "Image")
+			{
+				ConsiderGifInterval(layer.Asset, ref num);
+			}
+			else if (layer.Kind == "Analog")
+			{
+				num = Math.Min(num, 1000);
+			}
+			else if (layer.Kind == "Clock")
+			{
+				int val;
+				if (layer.Text.Contains('f'))
 				{
-					num = Math.Min(num, 1000);
+					val = 16;
 				}
-				else if (layer.Kind == "Clock")
+				else if (layer.Text.Contains('s') || new ReadOnlySpan<string>(new string[9] { "T", "F", "G", "o", "O", "r", "R", "u", "U" }).Contains(layer.Text))
 				{
-					int val;
-					if (layer.Text.Contains('f'))
-					{
-						val = 16;
-					}
-					else if (layer.Text.Contains('s') || new ReadOnlySpan<string>(new string[9] { "T", "F", "G", "o", "O", "r", "R", "u", "U" }).Contains(layer.Text))
-					{
-						val = 1000;
-					}
-					else
-					{
-						val = ((layer.Text.Contains('m') || layer.Text == "t" || layer.Text == "g") ? 1000 : 60000);
-					}
-					num = Math.Min(num, val);
+					val = 1000;
 				}
+				else
+				{
+					val = ((layer.Text.Contains('m') || layer.Text == "t" || layer.Text == "g") ? 1000 : 60000);
+				}
+				num = Math.Min(num, val);
 			}
 		}
 		return num;
 	}
 
+	private void AccumulateGifStamp(string asset, ref long stamp)
+	{
+		if (string.IsNullOrEmpty(asset) || !asset.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+		{
+			return;
+		}
+		Image(asset);
+		if (images.TryGet(asset, out Frames? value) && value != null)
+		{
+			stamp = stamp * 397 + SelectGifFrameIndex(value);
+		}
+	}
+
 	public long AnimationStamp(Project p)
 	{
 		long num = 0L;
-		foreach (string item in Store.References(p))
+		AccumulateGifStamp(p.BackgroundAsset, ref num);
+		List<Layer> layers = p.Layers;
+		for (int i = 0; i < layers.Count; i++)
 		{
-			if (!item.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+			Layer layer = layers[i];
+			if (!layer.Visible)
 			{
 				continue;
 			}
-			Image(item);
-			if (images.TryGet(item, out Frames? value) && value != null)
+			if (layer.Kind == "Image")
 			{
-				long num2 = Environment.TickCount64 % value.Total;
-				int num3 = 0;
-				while (num3 < value.Delays.Length - 1 && num2 >= value.Delays[num3])
-				{
-					num2 -= value.Delays[num3++];
-				}
-				num = num * 397 + num3;
+				AccumulateGifStamp(layer.Asset, ref num);
 			}
-		}
-		foreach (Layer layer in p.Layers)
-		{
-			if (layer.Visible)
+			else if (layer.Kind == "Analog")
 			{
-				if (layer.Kind == "Analog")
-				{
-					num = num * 397 + DateTime.Now.Second;
-				}
-				else if (layer.Kind == "Clock")
-				{
-					num = num * 397 + Clock(layer.Text).GetHashCode();
-				}
+				num = num * 397 + DateTime.Now.Second;
+			}
+			else if (layer.Kind == "Clock")
+			{
+				num = num * 397 + Clock(layer.Text).GetHashCode();
 			}
 		}
 		return num;
@@ -246,11 +296,28 @@ public sealed class Renderer
 
 	public bool Animated(Project p)
 	{
-		if (!Store.References(p).Any((string a) => a.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)))
+		if (!string.IsNullOrEmpty(p.BackgroundAsset) && p.BackgroundAsset.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
 		{
-			return p.Layers.Any((Layer l) => l.Visible && (l.Kind == "Clock" || l.Kind == "Analog"));
+			return true;
 		}
-		return true;
+		List<Layer> layers = p.Layers;
+		for (int i = 0; i < layers.Count; i++)
+		{
+			Layer l = layers[i];
+			if (!l.Visible)
+			{
+				continue;
+			}
+			if (l.Kind is "Clock" or "Analog")
+			{
+				return true;
+			}
+			if (l.Kind == "Image" && !string.IsNullOrEmpty(l.Asset) && l.Asset.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static long EstimateBytes(BitmapSource[] frames)
@@ -341,13 +408,7 @@ public sealed class Renderer
 			{
 				return value2.Images[0];
 			}
-			long num2 = Environment.TickCount64 % value2.Total;
-			int num3 = 0;
-			while (num3 < value2.Delays.Length - 1 && num2 >= value2.Delays[num3])
-			{
-				num2 -= value2.Delays[num3++];
-			}
-			return value2.Images[num3];
+			return value2.Images[SelectGifFrameIndex(value2)];
 		}
 		catch (Exception ex)
 		{
@@ -433,7 +494,11 @@ public sealed class Renderer
 				{
 					drawingContext.PushTransform(new RotateTransform(item.Rotation, item.X + item.Width / 2.0, item.Y + item.Height / 2.0));
 				}
-				drawingContext.PushTransform(new TranslateTransform(item.X, item.Y));
+				bool pushedTranslate = Math.Abs(item.X) > 0.001 || Math.Abs(item.Y) > 0.001;
+				if (pushedTranslate)
+				{
+					drawingContext.PushTransform(new TranslateTransform(item.X, item.Y));
+				}
 				bool isStatic = item.Kind is "Text" or "Icon" or "Rectangle" or "Ellipse" or "Line" && string.IsNullOrEmpty(item.Sensor);
 				if (isStatic)
 				{
@@ -467,7 +532,10 @@ public sealed class Renderer
 				{
 					Draw(drawingContext, item, sensors);
 				}
-				drawingContext.Pop();
+				if (pushedTranslate)
+				{
+					drawingContext.Pop();
+				}
 				if (pushedRotate)
 				{
 					drawingContext.Pop();
@@ -580,16 +648,23 @@ public sealed class Renderer
 		case "Chart":
 		{
 			dc.DrawRectangle(Brush(l.Fill), null, rect);
-			double[] array = (((object?)reading == null || !reading.Value.HasValue) ? Array.Empty<double>() : sensors.Trail(l.Sensor));
-			if (array.Length > 1)
+			if (reading != null && reading.Value.HasValue)
+			{
+				sensors.CopyTrail(l.Sensor, chartScratch);
+			}
+			else
+			{
+				chartScratch.Clear();
+			}
+			if (chartScratch.Count > 1)
 			{
 				StreamGeometry streamGeometry2 = new StreamGeometry();
 				using (StreamGeometryContext streamGeometryContext2 = streamGeometry2.Open())
 				{
-					streamGeometryContext2.BeginFigure(new Point(0.0, l.Height * (1.0 - Math.Clamp(array[0] / Math.Max(0.001, l.Maximum), 0.0, 1.0))), isFilled: false, isClosed: false);
-					for (int num5 = 1; num5 < array.Length; num5++)
+					streamGeometryContext2.BeginFigure(new Point(0.0, l.Height * (1.0 - Math.Clamp(chartScratch[0] / Math.Max(0.001, l.Maximum), 0.0, 1.0))), isFilled: false, isClosed: false);
+					for (int num5 = 1; num5 < chartScratch.Count; num5++)
 					{
-						streamGeometryContext2.LineTo(new Point((double)num5 * l.Width / (double)(array.Length - 1), l.Height * (1.0 - Math.Clamp(array[num5] / Math.Max(0.001, l.Maximum), 0.0, 1.0))), isStroked: true, isSmoothJoin: false);
+						streamGeometryContext2.LineTo(new Point((double)num5 * l.Width / (double)(chartScratch.Count - 1), l.Height * (1.0 - Math.Clamp(chartScratch[num5] / Math.Max(0.001, l.Maximum), 0.0, 1.0))), isStroked: true, isSmoothJoin: false);
 					}
 				}
 				streamGeometry2.Freeze();

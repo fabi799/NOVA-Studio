@@ -191,6 +191,55 @@ public sealed class PerformanceTests
         }
     }
 
+    [TestMethod]
+    public void AsyncGifLoadingDecodesOffThreadInvokesImageReadyAndHandlesMissingFiles()
+    {
+        string root = TestHelpers.CreateIsolatedRoot("nova_agif_");
+        try
+        {
+            AnimatedBackground.Create();
+            TestHelpers.RunSta(() =>
+            {
+                using Sensors sensors = new();
+                Renderer renderer = new() { AsyncGifLoading = true };
+                using System.Threading.ManualResetEventSlim ready = new(false);
+                string? readyAsset = null;
+                renderer.ImageReady += asset =>
+                {
+                    readyAsset = asset;
+                    ready.Set();
+                };
+
+                Project proj = new()
+                {
+                    Name = "AsyncGif",
+                    Background = "#000000",
+                    BackgroundAsset = AnimatedBackground.Name
+                };
+
+                // First render queues async decode without blocking
+                byte[] initial = Renderer.Pixels(renderer.Render(proj, sensors, reuse: true));
+                Assert.IsTrue(ready.Wait(5000), "Async GIF decoding did not fire ImageReady within timeout.");
+                Assert.AreEqual(AnimatedBackground.Name, readyAsset);
+
+                // Subsequent render uses cached decoded GIF frames
+                byte[] decoded = Renderer.Pixels(renderer.Render(proj, sensors, reuse: true));
+                Assert.IsFalse(initial.SequenceEqual(decoded), "Decoded GIF background should render visible pixels after ImageReady.");
+                Assert.IsTrue(renderer.ImageCacheEntries >= 1);
+
+                // Missing GIF records failure safely without throwing
+                Project missingProj = new() { Name = "MissingGif", BackgroundAsset = "does-not-exist.gif" };
+                _ = renderer.Render(missingProj, sensors, reuse: true);
+                System.Threading.Thread.Sleep(150);
+                _ = renderer.Render(missingProj, sensors, reuse: true);
+            });
+        }
+        finally
+        {
+            TestHelpers.CleanupRoot(root);
+        }
+    }
+
     private static void PaintBox(byte[] buf, int strideW, int x, int y, int w, int h, byte b, byte g, byte r)
     {
         for (int row = y; row < y + h; row++)
