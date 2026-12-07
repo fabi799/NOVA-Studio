@@ -17,7 +17,7 @@
 ## P0 — Errores críticos, estabilidad y bloqueo para `v5.0.0` estable
 
 ### `P0-01` — Invalidar caché `Renderer.staticLayers` al editar o cambiar proyecto
-- **Estado:** `Pendiente`
+- **Estado:** `Completada ([TEST])` — `StaticLayerSignature` selectiva + `InvalidateLayer` (`c6e5f88`)
 - **Prioridad:** `P0`
 - **Dependencias:** Ninguna
 - **Archivos relevantes:** `src/NOVA.Studio/MainWindow.xaml.cs`, `src/NOVA.Studio/Views/EditorView.xaml.cs`, `src/NOVA.Rendering/Renderer.cs`, `tests/NOVA.Studio.Tests/RendererAndSensorsTests.cs`
@@ -27,7 +27,7 @@
   - Prueba automatizada `[TEST]` confirma que modificar una capa estática y llamar `Render(..., reuse: true)` produce píxeles actualizados.
 
 ### `P0-02` — Eliminar techo artificial de 250 ms (4 FPS) en `MainWindow.OnTick`
-- **Estado:** `Pendiente`
+- **Estado:** `Completada ([TEST])` — `FrameScheduler` monotónico (`Environment.TickCount64`) sin techo 4 FPS (`c6e5f88`)
 - **Prioridad:** `P0`
 - **Dependencias:** Ninguna
 - **Archivos relevantes:** `src/NOVA.Studio/MainWindow.xaml.cs` (línea ~1303), `src/NOVA.Core/Models/PerformanceOptions.cs`, `tests/NOVA.Studio.Tests/PerformanceTests.cs`
@@ -37,7 +37,7 @@
   - En estado estático sin cambios ni animaciones, el consumo en reposo sigue omitiendo renderizados (`RenderSkipped` crece, `0 %` CPU oculta).
 
 ### `P0-03` — Corregir comparación SemVer / prerelease en `UpdateService` y `SettingsView`
-- **Estado:** `Pendiente`
+- **Estado:** `Completada ([TEST])` — `SemVersion` SemVer 2.0 + `GetCurrentAppVersion` (`ada4d65`)
 - **Prioridad:** `P0`
 - **Dependencias:** Ninguna
 - **Archivos relevantes:** `src/NOVA.Core/Updates/UpdateService.cs`, `src/NOVA.Studio/Views/SettingsView.xaml.cs`, `src/NOVA.Studio/Properties/AssemblyInfo.cs`, `tests/NOVA.Studio.Tests/UpdateServiceTests.cs`
@@ -47,7 +47,7 @@
   - Pruebas unitarias `[TEST]` cubren `rc.2 → rc.4` (canal Experimental) y `rc.4 → 5.0.0` (ambos canales).
 
 ### `P0-04` — Recargar estado en memoria tras restaurar copia de seguridad
-- **Estado:** `Pendiente`
+- **Estado:** `Completada ([TEST])` — pre-validación + respaldo `pre-restore` + `AppRuntime.ReloadFromDisk` (`1fe9575`)
 - **Prioridad:** `P0`
 - **Dependencias:** Ninguna
 - **Archivos relevantes:** `src/NOVA.Studio/Runtime/AppRuntime.cs`, `src/NOVA.Studio/Views/SettingsView.xaml.cs`, `src/NOVA.Studio/MainWindow.xaml.cs`, `tests/NOVA.Studio.Tests/MigrationAndSecurityTests.cs`
@@ -57,7 +57,7 @@
   - Cerrar la aplicación después de restaurar **no** sobrescribe los archivos restaurados con valores anteriores en memoria (`[TEST]`).
 
 ### `P0-05` — Enviar `SCREEN_OFF (108)` antes de cerrar puerto USB en suspensión Windows
-- **Estado:** `Pendiente`
+- **Estado:** `Completada ([SIM] — [HW PENDIENTE] verificación física HW-05)` (`1fe9575`)
 - **Prioridad:** `P0`
 - **Dependencias:** Ninguna
 - **Archivos relevantes:** `src/NOVA.Core/Protocol/Device.cs`, `src/NOVA.Studio/MainWindow.xaml.cs`, `tests/NOVA.Studio.Tests/SimulationTests.cs`
@@ -67,7 +67,7 @@
   - Prueba `[SIM]` en `SimulationTests` verifica que `VirtualScreenPort.ScreenOn` pasa a `false` y registra `CMD 108` al simular suspensión.
 
 ### `P0-06` — Auditar y corregir flags `[Run]` del instalador Inno Setup (`Error 740` / autostart)
-- **Estado:** `Pendiente`
+- **Estado:** `Parcialmente corregido — [HW PENDIENTE] validación UAC real` (`asInvoker`, `--install-config` elevado, `postinstall runascurrentuser shellexec`, `57ede2c`)
 - **Prioridad:** `P0`
 - **Dependencias:** Validación UAC en Windows real
 - **Archivos relevantes:** `installer/NOVA.Studio.iss`, `src/NOVA.Core/Storage/Deployment.cs`, `src/NOVA.Core/System/Startup.cs`
@@ -92,7 +92,7 @@
 ## P1 — Rendimiento y funcionalidades esenciales
 
 ### `P1-01` — Cablear `ThumbnailService` en `LibraryView` y cachear miniaturas de proyectos
-- **Estado:** `Pendiente`
+- **Estado:** `Completada ([TEST])` — `ThumbnailService` LRU 24 MiB + `SemaphoreSlim(2)` + `LibraryView` asíncrona (`199d70d`)
 - **Prioridad:** `P1`
 - **Dependencias:** Ninguna
 - **Archivos relevantes:** `src/NOVA.Studio/Views/LibraryView.xaml.cs`, `src/NOVA.Rendering/ThumbnailService.cs`, `tests/NOVA.Studio.Tests/PerformanceTests.cs`
@@ -102,7 +102,7 @@
   - Las miniaturas de proyectos/plantillas reutilizan un único `Renderer` o caché por fecha de modificación sin recrear `new Renderer()` en cada `RefreshLibrary()`.
 
 ### `P1-02` — Activar `AsyncGifLoading` de forma segura (thread-safe)
-- **Estado:** `Pendiente`
+- **Estado:** `Completada ([TEST])` — `ConcurrentDictionary`, cachés bloqueadas, `AsyncGifLoading = true`, bucles sin LINQ y `CopyTrail` (`e355664`)
 - **Prioridad:** `P1`
 - **Dependencias:** `P0-01`, `P0-02`
 - **Archivos relevantes:** `src/NOVA.Rendering/Renderer.cs`, `src/NOVA.Studio/Runtime/AppRuntime.cs`, `src/NOVA.Studio/MainWindow.xaml.cs`, `tests/NOVA.Studio.Tests/PerformanceTests.cs`
@@ -112,7 +112,7 @@
   - `AppRuntime` habilita `Renderer.AsyncGifLoading = true` y `MainWindow` se suscribe a `ImageReady` para disparar `ForceRenderNow()` en `Dispatcher` sin bloquear la UI al abrir GIFs pesados.
 
 ### `P1-03` — Preservar indicador `Runtime.Dirty` tras autoguardado en `autosave.json`
-- **Estado:** `Pendiente`
+- **Estado:** `Completada ([TEST])` — `RecoveryDirty` separado + omisión de escrituras redundantes (`811c073`)
 - **Prioridad:** `P1`
 - **Dependencias:** Ninguna
 - **Archivos relevantes:** `src/NOVA.Studio/MainWindow.xaml.cs`, `src/NOVA.Studio/Runtime/AppRuntime.cs`
@@ -121,7 +121,7 @@
   - Separar bandera de recuperación pendiente (`RecoveryDirty`) de cambios sin guardar en el archivo del proyecto (`Runtime.Dirty`), evitando que el punto indicador desaparezca tras 3 s sin guardar en `CurrentProjectPath`.
 
 ### `P1-04` — Alinear perfiles en `MigrationService` y límites en `SettingsView`
-- **Estado:** `Pendiente`
+- **Estado:** `Completada ([TEST])` — `schema.json` v3 canónico + constantes de límites unificadas (`811c073`)
 - **Prioridad:** `P1`
 - **Dependencias:** Ninguna
 - **Archivos relevantes:** `src/NOVA.Core/Storage/MigrationService.cs`, `src/NOVA.Studio/Views/SettingsView.xaml.cs`, `src/NOVA.Core/Storage/Configuration.cs`, `tests/NOVA.Studio.Tests/MigrationAndSecurityTests.cs`

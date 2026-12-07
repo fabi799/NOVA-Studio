@@ -110,3 +110,42 @@ Este documento registra las decisiones arquitectónicas y técnicas relevantes d
 - **Decisión adoptada:** Opción 2, con protocolo obligatorio de inicio/cierre y etiquetado estricto `[TEST]` / `[SIM]` / `[HW PENDIENTE]`.
 - **Justificación:** Reduce el consumo de tokens mediante lectura selectiva por sección `§`, convierte GitHub en la única fuente de verdad y garantiza trazabilidad real entre código, pruebas y documentación.
 - **Consecuencias y limitaciones:** Exige disciplina de actualización documental en cada commit relevante.
+
+---
+
+## ADR-009 — Principio de privilegios mínimos (`asInvoker`) con elevación bajo demanda
+
+- **Fecha:** 2026-12-07
+- **Problema:** `src/NOVA.Studio/app.manifest` exigía `requireAdministrator`, obligando a elevar toda la aplicación WPF incluso para editar diseños o usar simulación, provocando `CreateProcess error 740` al lanzar desde Inno Setup (`runascurrentuser`) y dejando inutilizables los controles `BtnElevate` y `ElevationBanner` ya implementados.
+- **Alternativas consideradas:**
+  1. Mantener `requireAdministrator` en el manifiesto y usar siempre UAC al abrir.
+  2. Cambiar el manifiesto a `asInvoker`, ejecutar `--install-config` elevado dentro del instalador y usar `runascurrentuser shellexec` en el lanzamiento `postinstall`, manteniendo elevación bajo demanda (`BtnElevate`, `Startup.RegisterElevated`, `Startup.InstallCpu`) y tarea programada elevada opcional.
+- **Decisión adoptada:** Opción 2 (`asInvoker` + elevación bajo demanda).
+- **Justificación:** Aplica el principio de privilegios mínimos, elimina prompts UAC innecesarios en edición/simulación y alinea el instalador con el manifiesto real del binario.
+- **Consecuencias y limitaciones:** Al iniciar manualmente sin elevación, sensores CPU MSR/PawnIO y ETW pueden requerir pulsar «Reiniciar con privilegios de administrador» o usar la tarea de inicio automático elevada. Pendiente de validación UAC real en instalación física (`P0-06`, `HW-06`, `HW-08`).
+
+---
+
+## ADR-010 — Invalidación selectiva de `staticLayers` por firma de valor y `FrameScheduler` monotónico
+
+- **Fecha:** 2026-12-07
+- **Problema:** `Renderer.staticLayers` nunca se invalidaba al editar capas estáticas con `reuse: true`, mientras `MainWindow.OnTick` usaba `DateTime.UtcNow` (no monotónico) y limitaba `minFrameMs` a `250 ms` (4 FPS) por `Preferences.FrameMs`.
+- **Alternativas consideradas:**
+  1. Vaciar todo `staticLayers` en cada `ForceRenderNow()` (destruye el rendimiento de caché en ediciones frecuentes).
+  2. Guardar una firma por valor `StaticLayerSignature` junto a cada `DrawingGroup` congelado y extraer la cadencia a `FrameScheduler` puro sobre `Environment.TickCount64`.
+- **Decisión adoptada:** Opción 2.
+- **Justificación:** Regenera únicamente la capa estática modificada (0 asignaciones en aciertos de caché), elimina el riesgo de olvidar invalidaciones manuales y permite probar unitariamente las frecuencias por perfil/gaming/USB sin depender del reloj del sistema.
+- **Consecuencias y limitaciones:** Las capas con `Sensor` enlazado (reglas condicionales) se excluyen de `staticLayers` para evaluarse dinámicamente en cada cambio de sensor.
+
+---
+
+## ADR-011 — Esquema `schema.json` v3, límites unificados y separación `Dirty` / `RecoveryDirty`
+
+- **Fecha:** 2026-12-07
+- **Problema:** El autoguardado a `autosave.json` borraba `Runtime.Dirty`, ocultando al usuario que su archivo de proyecto seguía sin guardar; `MigrationService` v2 mapeaba perfiles a `Eficiencia`/`Fluidez` en lugar de los nombres canónicos `Ultraeficiente`/`Rendimiento visual`; y `SettingsView` tenía rangos distintos a `Configuration.Normalize`.
+- **Alternativas consideradas:**
+  1. Mantener una única bandera `Dirty` y nombres heredados en `MigrationService`.
+  2. Separar `Dirty` (archivo de proyecto) de `RecoveryDirty` (con deduplicación de escritura en `SaveRecovery`), subir `MigrationService` a `schema.json` v3 usando `PerformanceOptions.CanonicalProfile` y centralizar constantes de límites en `PerformanceOptions`.
+- **Decisión adoptada:** Opción 2.
+- **Justificación:** Evita pérdida de cambios o escrituras redundantes en disco, unifica una sola fuente de verdad para rangos de configuración y migra sin pérdidas tanto v4 (v1) como v5.0-rc.1..4 (v2) a v3 con copia de seguridad previa.
+- **Consecuencias y limitaciones:** Ninguna limitación relevante; el rollback restaura íntegramente `schema.json` y `performance.json` previos.

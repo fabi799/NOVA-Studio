@@ -32,13 +32,9 @@ Estado auditado directamente sobre el código fuente en `develop` (`v5.0.0-rc.4`
 - **Diagnóstico (`DiagnosticsView`):** KPIs reales de CPU, RAM, GC, renders/s, envíos USB/s, bytes USB, errores, estado de caché LRU, sensores activos, ETW, uptime >24 h y toggle opcional de contadores GPU PDH.
 - **Integración Windows:** instancia única (`Mutex` + `EventWaitHandle` + `InstanceSignal`), icono en bandeja (`TrayController`), reacción a `WM_DEVICECHANGE` (msg `537`), bloqueo de sesión (`SessionSwitch`) y suspensión/reanudación (`PowerModeChanged`).
 
-### Brechas y defectos detectados en auditoría de código (ver [KNOWN_ISSUES.md](KNOWN_ISSUES.md) y [ROADMAP.md](ROADMAP.md))
-- **Capas estáticas no invalidadas al editar (`P0-01`):** `MainWindow.ForceRenderNow()` no invoca `Renderer.Invalidate()`, dejando `staticLayers` obsoleto tras editar capas `Text`/`Icon`/`Rectangle`/`Ellipse`/`Line`.
-- **Techo artificial de 4 FPS (`P0-02`):** `MainWindow.OnTick` calcula `minFrameMs` con `Math.Min(Preferences.FrameMs, 250)` (default `1000` → `250 ms`), limitando animaciones/GIF/suavizado a 4 FPS aunque `RenderHz`/`AnimationFps` sean mayores.
-- **Actualizador con versiones RC (`P0-03`):** `UpdateService.TryParseTagVersion` descarta sufijos `-rc.X`; desde `5.0.0.0` no detecta `v5.0.0-rc.X` ni `v5.0.0` estable.
-- **Restauración de respaldo en memoria (`P0-04`):** `SettingsView.OnRestoreBackupClick` restaura en disco pero no recarga `AppRuntime` en memoria.
-- **Suspensión USB (`P0-05`):** `Device.Loop` cierra el puerto sin enviar `SCREEN_OFF (108)` antes de suspender.
-- **Parciales / no cableados aún:** `ThumbnailService` existe pero `LibraryView` no lo usa (`P1-01`); `Renderer.AsyncGifLoading` existe pero no se activa en runtime y `failedImages` no es thread-safe (`P1-02`); `EditorView` no tiene UI para editar `layer.Rules` ni `layer.Shadow` (`P2-02`) ni distribución/paneo (`P2-03`); `LockAction`/`IdleAction` solo implementan `"Apagar"` y no `"Diseño alternativo"` (`P1-05`).
+### Brechas restantes (ver [KNOWN_ISSUES.md](KNOWN_ISSUES.md) y [ROADMAP.md](ROADMAP.md))
+- **Instalador y privilegios (`P0-06`, parcialmente corregido):** `app.manifest` migrado a `asInvoker` y `[Run]` de `installer/NOVA.Studio.iss` ajustado; pendiente de validación real con UAC (`HW-06`, `HW-08`).
+- **Pendientes de UI / políticas (`P1-05`, `P2`):** `LockAction`/`IdleAction` solo implementan `"Apagar"` (no `"Diseño alternativo"`); `EditorView` no tiene UI aún para `layer.Rules`, `layer.Shadow`, distribución ni paneo; `LibraryView` borra sin diálogo de confirmación.
 
 ---
 
@@ -87,13 +83,14 @@ NOVA.Studio.sln (5 proyectos, plataforma x64, net10.0-windows7.0)
 - **Cachés internas:**
   - `ImageLruCache<Frames>`: caché O(1) acotada por memoria (`48 MiB`), con métricas de `Hits`, `Misses`, `TotalBytes` y `Count`.
   - `background`: `RenderTargetBitmap` congelado para fondos estáticos (no GIF).
-  - `staticLayers`: `Dictionary<string, DrawingGroup>` congelado para capas `Text`, `Icon`, `Rectangle`, `Ellipse`, `Line`.
-  - `texts` (`TextCacheKey`, límite 600 entradas, diferencia `IsIcon`), `brushCache` (límite 256), `penCache` (límite 512), `typefaceCache` (límite 128), `clipCache` (límite 256) — todos con recursos congelados (`Freeze()`).
+  - `staticLayers`: `Dictionary<string, (StaticLayerSignature, DrawingGroup)>` congelado con invalidación selectiva por firma de valor (excluye capas con sensor/reglas condicionales) y `InvalidateLayer(id)`.
+  - `texts` (`TextCacheKey`, límite 600 entradas, diferencia `IsIcon`), `brushCache` (límite 256), `penCache` (límite 512, bloqueado), `typefaceCache` (límite 128, bloqueado), `clipCache` (límite 256, bloqueado), `failedImages` (`ConcurrentDictionary`) — todos con recursos congelados (`Freeze()`).
+  - `AsyncGifLoading = true` en `AppRuntime` con evento `ImageReady` suscrito en `MainWindow` para decodificación GIF fuera del hilo UI.
 - **Imágenes y GIF (`GifFrames.cs` + `SafeFiles.Image`):**
   - Formatos admitidos: `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp` (máx. `50 MB`, `8192×8192`, `32 Mpx`).
   - Imágenes estáticas >`960 px` se escalan a `960 px` en el lado mayor.
   - GIF: decodificación directa vía GDI+ `Bitmap.LockBits` → `BitmapSource.Create(Pbgra32)` reutilizando una única superficie `Format32bppPArgb`, escala máx. `640 px` y presupuesto de seguridad máximo `600` fotogramas y `8.000.000` píxeles decodificados.
-- **Miniaturas (`ThumbnailService.cs`):** decodificación asíncrona con `DecodePixelWidth = 120` y caché por `LastWriteTimeUtc` (pendiente de cablear en `LibraryView`, ver `P1-01`).
+- **Miniaturas (`ThumbnailService.cs`):** integrado en `AppRuntime.Thumbnails` y `LibraryView`; caché LRU acotada en memoria (`24 MiB`), `DecodePixelWidth = 120`, invalidación por `LastWriteTimeUtc`, concurrencia acotada (`SemaphoreSlim(2)`) y soporte `GetProjectThumbnail` reutilizando un único `Renderer`.
 
 ---
 
@@ -131,13 +128,14 @@ Ver detalle de tokens, colores y tipografía en [DESIGN_SYSTEM.md](DESIGN_SYSTEM
   - Modo portable: `<AppBaseDir>\data`.
 - **Archivos persistidos:** `settings.json` (`Preferences`), `performance.json` (`PerformanceOptions`), `autosave.json`, `favorites.json`, `schema.json`, `installed.json`, `projects/*.json`, `assets/*`, `backups/*`, `logs/nova.log` (rotación automática >5 MB y deduplicación de errores 30 s).
 - **Escrituras seguras (`SafeFiles.cs`):** escritura atómica a `.tmp` con `Flush(true)` + `File.Replace` con respaldo `.bak` y recuperación automática desde `.bak` con aviso TTL.
-- **Migraciones (`MigrationService.cs`):** `schema.json` versión `1 → 2` creando respaldo real en `backups/` antes de migrar perfiles v4, con soporte `ListBackups` y `RestoreBackup`.
+- **Migraciones (`MigrationService.cs`):** `schema.json` versión `1/2 → 3` creando respaldo real en `backups/` antes de migrar perfiles a nombres canónicos v5 (`Ultraeficiente`/`Rendimiento visual`), con `ListBackups` y `RestoreBackup` atómico (pre-validación JSON + respaldo `pre-restore` + rollback automático + `AppRuntime.ReloadFromDisk`).
+- **Autoguardado (`AppRuntime.cs`):** separa `Dirty` (cambios sin guardar en archivo de proyecto) de `RecoveryDirty` (`autosave.json`) y omite escrituras redundantes en disco cuando el JSON no ha cambiado.
 - **Seguridad:**
   - `NativeLoader.Secure()` (`SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)`).
   - `Store.Resolve` bloquea path traversal, rutas relativas y nombres reservados de dispositivos Windows.
   - `Store.Import` bloquea Zip Slip, entradas duplicadas, >500 archivos, >50 MB por archivo y >100 MB totales descomprimidos.
   - `Startup.InstallCpu` verifica SHA-256 exacto de `PawnIO_setup.exe` antes de ejecutarlo.
-  - `UpdateService` consulta `https://api.github.com/repos/fabi799/NOVA-Studio-Releases/releases` sin tokens embebidos, exige `SHA256SUMS.txt`, compara hash en tiempo constante (`CryptographicOperations.FixedTimeEquals`) y crea respaldo `pre-update-*` antes de descargar.
+  - `UpdateService` consulta `https://api.github.com/repos/fabi799/NOVA-Studio-Releases/releases` sin tokens embebidos, compara versiones con SemVer 2.0 (`SemVersion`, protegiendo frente a downgrades y soportando `RC → RC → Estable`), exige `SHA256SUMS.txt`, compara hash en tiempo constante (`CryptographicOperations.FixedTimeEquals`) y crea respaldo `pre-update-*` antes de descargar.
 
 ---
 
@@ -196,5 +194,5 @@ Ver estrategia completa en [TESTING.md](TESTING.md) y lista física pendiente en
 
 **Limitaciones conocidas:**
 - El instalador carece de certificado comercial de firma de código (Windows SmartScreen puede mostrar advertencia; verificar siempre `SHA256SUMS.txt`).
-- El manifiesto `requireAdministrator` exige elevación UAC para lectura completa de sensores CPU/PawnIO y captura ETW; las pruebas automatizadas ejecutan ensamblados vía `dotnet`.
+- El manifiesto usa `asInvoker` (principio de privilegios mínimos, `ADR-009`): la app se abre como usuario estándar y ofrece elevación bajo demanda (`BtnElevate`, `Startup.RegisterElevated`, `Startup.InstallCpu`) o vía tarea programada elevada para sensores CPU MSR/PawnIO y ETW. Pendiente de validación UAC real en instalación (`P0-06`).
 - Lista detallada de bugs activos y resueltos en [KNOWN_ISSUES.md](KNOWN_ISSUES.md).

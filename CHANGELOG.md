@@ -2,9 +2,24 @@
 
 Todos los cambios relevantes de este proyecto se documentan aquí siguiendo formato cronológico inverso.
 
-## [Unreleased] — 2026-12-06 (rama `develop`)
+## [Unreleased] — 2026-12-07 (candidata `v5.0.0-rc.5` en rama `develop`, sin etiquetar)
 
-### Recuperación del repositorio, auditoría de código, documentación persistente e infraestructura
+### Correcciones críticas (`fix/v5-rc5-critical-bugs`)
+- **`P0-01` — Invalidación selectiva de `Renderer.staticLayers`:** introducida firma por valor `StaticLayerSignature` y `Renderer.InvalidateLayer(id)` para regenerar únicamente la capa estática modificada sin vaciar el resto de la caché; las capas con sensor enlazado se evalúan dinámicamente.
+- **`P0-02` — Eliminación del techo artificial de 4 FPS (`250 ms`):** nuevo `FrameScheduler` monotónico sobre `Environment.TickCount64` que separa cadencia de UI, animaciones/suavizado, modo Gaming y límite USB `SendHz` sin incrementar el consumo en reposo.
+- **`P0-03` — Actualizador SemVer 2.0:** implementado `SemVersion` en `UpdateService` (precedencia exacta `alpha < beta < rc.2 < rc.10 < estable`, protección contra downgrades, rechazo de tags malformados) y lectura de `AssemblyInformationalVersion` (`5.0.0-rc.5`) en `SettingsView`.
+- **`P0-04` — Restauración atómica y recarga en memoria:** `MigrationService.RestoreBackup` pre-valida todos los JSON, crea respaldo automático `pre-restore` y revierte ante fallos; `AppRuntime.ReloadFromDisk()` + `MainWindow.ReloadAfterBackupRestore()` recargan el estado en memoria para que el cierre no sobrescriba los datos restaurados.
+- **`P0-05` — Suspensión Windows (`SCREEN_OFF`):** `Device.Loop` envía `Protocol.Command(108)` antes de cerrar el puerto al suspender y limpia `previous`/`backoff` para reanudación íntegra (`[SIM]`, pendiente validación física `HW-05`).
+- **`P0-06` — Privilegios mínimos e Inno Setup (parcial, pendiente validación UAC):** `app.manifest` cambiado a `asInvoker`, `--install-config` ejecutado elevado en `installer/NOVA.Studio.iss`, `postinstall` con `runascurrentuser shellexec` y guardia de límites para `--migrate` en `Deployment.Configure`.
+
+### Rendimiento, eficiencia y persistencia (`perf/v5-rc5-efficiency`)
+- **`P1-01` — Biblioteca multimedia y `ThumbnailService`:** caché LRU acotada a `24 MiB` con `SemaphoreSlim(2)`, invalidación por `LastWriteTimeUtc`, `GetProjectThumbnail` escalado y carga asíncrona cancelable en `LibraryView` reutilizando un único `Renderer`.
+- **`P1-02` — GIF asíncrono y optimización de `Renderer`:** `failedImages` migrado a `ConcurrentDictionary`, cachés estáticas protegidas con `lock`, `AsyncGifLoading = true` conectado a `ImageReady`, bucles indexados sin LINQ en `Animated`/`AnimationStamp`/`VisualInterval`, omisión de `TranslateTransform(0,0)` y `Sensors.CopyTrail` reutilizando `chartScratch`.
+- **`P1-03` — Autoguardado y `Dirty`:** separación de `Dirty` vs `RecoveryDirty` en `AppRuntime` con deduplicación de escritura en `SaveRecovery()` y protección `saveGate`.
+- **`P1-04` — Migraciones v3 y límites unificados:** `MigrationService` actualizado a `schema.json` v3 canónico (`Ultraeficiente`/`Rendimiento visual`) y constantes de límites compartidas entre `Configuration.Normalize` y `SettingsView`.
+- **Pruebas y benchmarks:** ampliada la suite MSTest de `38` a **`48/48` pruebas aprobadas** (`Release x64` y `Debug x64` con `0 errores, 0 advertencias`) y añadidos 4 escenarios reproducibles en `NOVA.Studio.Benchmarks` (comparativa Antes/Después en `BENCHMARKS.md`).
+
+### Recuperación del repositorio, auditoría de código, documentación persistente e infraestructura (2026-12-06)
 - **Auditoría de código real (`v5.0.0-rc.4` / `1a41690`):** contrastada toda la documentación frente a la implementación real, identificando y priorizando defectos reales en `KNOWN_ISSUES.md` y `ROADMAP.md` (`P0-01`..`P0-06` y `P1-01`..`P1-05`).
 - **Sistema de memoria persistente multi-agente (Antigravity + OpenAI Codex):**
   - Creado `DECISIONS.md` (`ADR-001`..`ADR-008`).

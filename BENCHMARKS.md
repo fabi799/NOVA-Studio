@@ -94,3 +94,42 @@ Medido el **2026-12-05** en el **mismo portátil de referencia** mediante `NOVA.
 | 14 | **Tamaño instalador (`NOVA-Studio-Setup.exe`)** | 57,32 MiB (v4.0.0) | **54,74 MiB** | **−4,5 % (−2,58 MiB)** | `[TEST]` (sin firma digital) |
 
 > **Validaciones pendientes en hardware real (`[HW PENDIENTE]`):** impacto en FPS de videojuegos reales (1 % low / 0,1 % low), temperatura/consumo con pantalla Turing Smart Screen conectada por USB físico y prueba prolongada >24 h en el PC de sobremesa (script reproducible en `scripts/run-endurance.ps1`).
+
+---
+
+## Comparativa real Antes vs Después: `v5.0.0-rc.4` (`8b7b6ef`) → candidata `v5.0.0-rc.5` (`2026-12-07`)
+
+Medido en el **mismo equipo** (`Windows NT 10.0.26300.0` · 20 núcleos lógicos · `.NET 10.0.15`, `Release x64`, perfil `Equilibrado`, sin pantalla USB física `[SIM]`) mediante `NOVA.Studio.Benchmarks.dll` y `NOVA.Studio.dll --profile-probe`:
+
+### Perfilado en tiempo real (`--profile-probe`)
+
+| Métrica | Antes (`8b7b6ef` / `rc.4`) | Después (`rc.5` candidata) | Variación medida | Etiqueta |
+| --- | ---: | ---: | ---: | --- |
+| **Arranque (`App.Main` → `Loaded`)** | 702,3 ms | **537,0 ms** | **−23,5 % (−165,3 ms)** | `[TEST]` |
+| **CPU UI abierta en Inicio** | 0,859 % | **0,830 %** | −3,4 % | `[TEST]` |
+| **Asignaciones UI abierta en Inicio** | 116,60 KiB/s | **110,91 KiB/s** | −4,9 % (`0 GC`) | `[TEST]` |
+| **CPU en reposo oculta en bandeja** | 0,000 % | **0,031 %** | `< 0,1 %` (estable) | `[TEST]` |
+| **Asignaciones en reposo oculta** | 1,58 KiB/s | **0,00 KiB/s** | **−100 %** (`0 GC`) | `[TEST]` |
+| **Escrituras disco en reposo** | 0 B (0 ops) | **0 B (0 ops)** | **0 B/s** | `[TEST]` |
+| **CPU segundo plano con sensores (`[SIM]`)** | 0,156 % | **0,078 %** | **−50,0 %** (`0 GC`) | `[SIM]` |
+| **CPU diseño complejo visible (`[SIM]`)** | 0,312 % | **0,265 %** | **−15,1 %** (`0 GC`) | `[SIM]` |
+| **Asignaciones diseño complejo visible** | 207,03 KiB/s | **195,34 KiB/s** | −5,6 % (`0 GC`) | `[SIM]` |
+| **RAM privada reposo / UI Inicio** | 91,01 / 91,04 MiB | 91,94 / 94,68 MiB | +1,0 % / +4,0 % (estable `< 120 MiB`) | `[TEST]` |
+| **Working Set reposo / UI Inicio** | 167,94 / 167,61 MiB | 174,09 / 177,00 MiB | +3,7 % / +5,6 % | `[TEST]` |
+
+### Microbenchmarks STA (`NOVA.Studio.Benchmarks`)
+
+| Escenario | Antes (`8b7b6ef`) | Después (`rc.5` candidata) | Notas |
+| --- | ---: | ---: | --- |
+| `Library Sync Full-Size Load (20p + 15a)` | 103,978 ms (`p95 107,580 ms`) | **93,944 ms** (`p95 96,072 ms`) | **−9,6 %** |
+| `Image Cache Thrash (12 PNGs × 60)` | 4,856 ms · `4,58 KiB/op` | 4,991 ms · **`4,25 KiB/op`** | **−7,2 % alloc** |
+| `GifFrames.Decode (50 frames 320×480)` | 67,317 ms · `5.711,33 KiB/op` | 71,947 ms · `5.692,32 KiB/op` | Varianza normal GDI+; `AsyncGifLoading` evita bloqueo UI |
+| `Protocol.Rgb565 Full 320×480` | 0,102 ms · `300,11 KiB/op` | 0,105 ms · `300,10 KiB/op` | Paridad exacta |
+| `USB Scenario C (2 zonas BandDiff)` | `56.012 B` | **`56.012 B`** (`0,15 ms`) | Paridad exacta |
+| `Render Synthetic 31L (reuse=true, 200f)` *(nuevo)* | N/D | **6,303 ms** (`p95 7,103 ms`, `53,08 KiB/op`, `0 GC`) | Escenario sintético reproducible sin `.nova` personal |
+| `Render Static Layer Single Edit (100f)` *(nuevo)* | N/D | **5,903 ms** (`p95 6,164 ms`, `62,15 KiB/op`, `0 GC`) | Invalidación selectiva `StaticLayerSignature` (1 de 31 capas) |
+| `GIF Playback Cached Stamp+Check (500 ticks)` *(nuevo)* | N/D | **0,001 ms** (`0,05 KiB/op`, `0 GC`) | Bucles indexados sin LINQ |
+| `ThumbnailService Cold Load (15 PNGs)` *(nuevo)* | N/D | **13,757 ms** (`51,85 KiB/op`, `GC 2/2/2`) | `DecodePixelWidth = 120` |
+| `ThumbnailService Cached Load (15 PNGs)` *(nuevo)* | N/D | **0,498 ms** (`0,02 KiB/op`, `0 GC`) | **27,6× más rápido**, **−99,96 % alloc** |
+
+> **Mediciones no realizables sin hardware/juego real:** FPS efectivos en pantalla USB física, latencia de refresco físico CH340, impacto en 1 % low / 0,1 % low de videojuegos reales y estabilidad térmica/memoria >24 h (`[HW PENDIENTE]`).
