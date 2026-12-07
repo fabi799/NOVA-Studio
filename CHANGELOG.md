@@ -2,7 +2,9 @@
 
 Todos los cambios relevantes de este proyecto se documentan aquí siguiendo formato cronológico inverso.
 
-## [Unreleased] — 2026-12-07 (rama `develop`, pendiente validación física en pantalla USB antes de publicar estable)
+## [5.0.2] — 2026-12-07 (Estable, rama `main`)
+
+Versión estable publicada tras validación física del usuario bajo compilaciones paralelas.
 
 ### Resiliencia bajo carga extrema (compilaciones paralelas `.NET`, `ADR-014`)
 - **Independencia total de hilos respecto al `ThreadPool`:** `Device` migrado a hilo dedicado `NOVA-USB-Device` (`ThreadPriority.AboveNormal`) y `Sensors` a hilo dedicado `NOVA-Sensors` (`ThreadPriority.BelowNormal`) usando `AutoResetEvent` + `ManualResetEventSlim`, evitando inanición por saturación del `ThreadPool`.

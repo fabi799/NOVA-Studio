@@ -19,7 +19,7 @@ NOVA Studio es una aplicación de escritorio Windows (`x64`) para diseñar, gest
 
 ## §2. Funcionalidades actuales (contrastadas con el código real)
 
-Estado auditado directamente sobre el código fuente en `main` / `develop` (`v5.0.1` estable):
+Estado auditado directamente sobre el código fuente en `main` / `develop` (`v5.0.2` estable):
 
 ### Implementadas y verificadas en código
 - **Shell y navegación (7 vistas con carga diferida/lazy):** `Inicio`, `Editor`, `Biblioteca`, `Sensores`, `Dispositivo`, `Configuración`, `Diagnóstico` (`MainWindow.xaml.cs`, `ShellViewModel.cs`).

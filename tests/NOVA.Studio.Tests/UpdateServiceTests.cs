@@ -157,11 +157,11 @@ public sealed class UpdateServiceTests
         Assert.IsNotNull(rcToStable);
         Assert.AreEqual("v5.0.0", rcToStable.TagName);
 
-        // Assembly informational version reads 5.0.1 stable cleanly
+        // Assembly informational version reads 5.0.2 stable cleanly
         SemVersion appVer = UpdateService.GetCurrentAppVersion(typeof(Nova.App).Assembly);
         Assert.AreEqual(5, appVer.Major);
         Assert.AreEqual(0, appVer.Minor);
-        Assert.AreEqual(1, appVer.Patch);
+        Assert.AreEqual(2, appVer.Patch);
         Assert.AreEqual("", appVer.Prerelease);
         Assert.IsFalse(appVer.IsPrerelease);
     }
