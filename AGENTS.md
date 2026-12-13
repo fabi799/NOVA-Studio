@@ -137,3 +137,15 @@ Herramientas de diagnóstico/QA integradas en `NOVA.Studio.dll` (modo aislado en
   - **`[SIM]`** — verificado en simulación completa (`VirtualScreenPort` + `SimulatedSensorSource`).
   - **`[HW PENDIENTE]`** — requiere la minipantalla USB física Turing Smart Screen (`VID_1A86&PID_5722`).
 - **Nunca afirmar** que la comunicación con la pantalla física funciona correctamente si no se ha probado con hardware real. Toda medición histórica (p. ej. ~60–66 MiB RAM o ~0 % CPU en reposo) debe citarse únicamente como **referencia histórica**, nunca como medición verificada de una versión nueva sin re-medirla.
+
+---
+
+## 9. Reglas de Git y GitHub Actions (Límite de 0,5 GB)
+
+1. **Artefactos de GitHub Actions:**
+   - Todo paso con `actions/upload-artifact` debe llevar `retention-days` explícito (máximo `1`–`3` días para CI/pruebas; nunca dejar el valor por defecto de 90 días).
+   - No subir binarios, instaladores ni carpetas `build/` o `dist/` en pushes normales; reservar la subida de binarios pesados únicamente para tags/releases o ejecución manual (`workflow_dispatch`).
+2. **Higiene con Git y pushes:**
+   - Agrupar cambios relacionados antes de hacer `git push` para no disparar workflows de CI innecesarios en cada ajuste pequeño.
+   - En commits que solo modifiquen documentación (`.md`), comentarios o notas internas, incluir `[skip ci]` en el mensaje del commit para no consumir cuota ni almacenamiento de Actions.
+   - Asegurar que `.gitignore` excluye siempre binarios compilados, cachés y artefactos temporales.
