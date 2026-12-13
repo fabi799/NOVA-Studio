@@ -2,7 +2,8 @@
     [string]$OutDir = "",
     [int]$Repetitions = 3,
     [int]$WindowSeconds = 12,
-    [int]$SoakMinutes = 10
+    [int]$SoakMinutes = 10,
+    [string]$GlWorkloadExe = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -214,10 +215,10 @@ foreach ($m in $modes) {
 }
 $extRows | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $OutDir "external_modes_raw.json") -Encoding UTF8
 
-# 3. Under intensive GPU 3D load (reusing NovaGlWorkload.exe if present, else compiling via run-gpu-gaming-ab helper)
-Write-Host "3/4 Measuring NOVA under intensive RTX 5070 3D OpenGL load ($Repetitions reps)..."
-$glExe = "C:\Users\Fabisuç\.gemini\antigravity\brain\4d681dcb-7aab-43d3-8a1d-297057a7e3ad\scratch\gaming-ab\NovaGlWorkload.exe"
-if (Test-Path -LiteralPath $glExe) {
+# 3. Under intensive GPU 3D load (optional external NovaGlWorkload.exe built by run-gpu-gaming-ab.ps1)
+Write-Host "3/4 Measuring NOVA under intensive 3D OpenGL load ($Repetitions reps)..."
+$glExe = $GlWorkloadExe
+if (-not [string]::IsNullOrWhiteSpace($glExe) -and (Test-Path -LiteralPath $glExe)) {
     $glRows = New-Object System.Collections.Generic.List[object]
     $cores = [Environment]::ProcessorCount
     foreach ($modeName in @("Closed_Under3D", "RC5_Opt_Gaming_Under3D")) {
@@ -268,6 +269,9 @@ if (Test-Path -LiteralPath $glExe) {
         }
     }
     $glRows | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $OutDir "under_3d_load.json") -Encoding UTF8
+}
+else {
+    Write-Host "  -> Skipping 3D load step (pass -GlWorkloadExe <path-to-NovaGlWorkload.exe> to enable)." -ForegroundColor Yellow
 }
 
 # 4. Post-optimization 10-minute soak verification (proves elimination of 100->191 MiB GC sawtooth)
