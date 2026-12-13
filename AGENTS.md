@@ -124,7 +124,7 @@ Herramientas de diagnóstico/QA integradas en `NOVA.Studio.dll` (modo aislado en
   - Nunca usar `git push --force` ni reescribir historial remoto compartido sin autorización expresa.
   - Nunca descartar trabajo local ni eliminar ramas automáticamente.
 - **CI vs Releases:**
-  - `.github/workflows/ci.yml` compila, ejecuta pruebas y genera artefactos de desarrollo (retención 14 días) sin publicar release.
+  - `.github/workflows/ci.yml` compila y ejecuta pruebas en cada push/PR (sin subir artefactos pesados); bajo demanda (`workflow_dispatch`) puede empaquetar y subir artefactos de desarrollo (retención 3 días) sin publicar release.
   - `.github/workflows/release.yml` publica en GitHub Releases (`NOVA-Studio` + espejo público de binarios `NOVA-Studio-Releases`) **solo** al crear una etiqueta `v*` (marcando automáticamente como `prerelease` si contiene `-`). No crear etiquetas de release por cambios menores.
 
 ---

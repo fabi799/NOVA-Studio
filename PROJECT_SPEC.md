@@ -179,7 +179,7 @@ Ver estrategia completa en [TESTING.md](TESTING.md) y lista física pendiente en
   - `dotnet publish src/NOVA.Studio/NOVA.Studio.csproj -c Release -r win-x64 --self-contained true` con `<SatelliteResourceLanguages>es</SatelliteResourceLanguages>` y limpieza post-publicación de binarios de diagnóstico/depuración (`*.pdb`, `createdump.exe`, `mscordaccore*`, `mscordbi.dll`, `libMonoPosixHelper*`).
   - Instalador autónomo Inno Setup 6 (`installer/NOVA.Studio.iss`, compresión `lzma2/max`, incluye runtime .NET 10, `installed.marker`, licencias y `prerequisites/PawnIO_setup.exe`, conservando `%LocalAppData%\NOVA Studio` al actualizar).
 - **Automatización GitHub Actions:**
-  - `ci.yml`: compila, ejecuta las 38 pruebas, genera ZIP portable e instalador `NOVA-Studio-Setup.exe` como artefactos de desarrollo (14 días).
+  - `ci.yml`: compila y ejecuta la suite MSTest en push/PR (ignorando cambios solo documentales y sin subir artefactos); mediante `workflow_dispatch` empaqueta opcionalmente ZIP portable e instalador `NOVA-Studio-Setup.exe` como artefactos de desarrollo (retención 3 días).
   - `release.yml`: solo en tags `v*`; compila, prueba, inyecta `/DMyAppVersion=<tag>`, genera `SHA256SUMS.txt`, publica GitHub Release en `NOVA-Studio` y replica binarios a `NOVA-Studio-Releases`.
 
 ---

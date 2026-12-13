@@ -70,7 +70,7 @@ dotnet run --project benchmarks/NOVA.Studio.Benchmarks/NOVA.Studio.Benchmarks.cs
 
 - **Código fuente privado:** `https://github.com/fabi799/NOVA-Studio`
 - **Distribución pública de binarios:** `https://github.com/fabi799/NOVA-Studio-Releases`
-- **CI de desarrollo (`.github/workflows/ci.yml`):** compila, ejecuta pruebas y genera ZIP portable + `NOVA-Studio-Setup.exe` como artefactos descargables (14 días) sin publicar release.
+- **CI de desarrollo (`.github/workflows/ci.yml`):** compila y ejecuta pruebas en cada push/PR sin consumir cuota de artefactos (ignorando cambios solo documentales); mediante ejecución manual (`workflow_dispatch`) genera opcionalmente ZIP portable + `NOVA-Studio-Setup.exe` como artefactos descargables (retención 3 días) sin publicar release.
 - **Releases oficiales / RC (`.github/workflows/release.yml`):** se dispara únicamente al publicar una etiqueta `v*`, asocia la versión a su commit, inyecta la versión en `installer/NOVA.Studio.iss`, genera `SHA256SUMS.txt` y replica los binarios verificados a `NOVA-Studio-Releases` (mediante `secrets.RELEASES_REPO_TOKEN`).
 
 ---
